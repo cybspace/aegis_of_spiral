@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>Aegis of the Spiral — Engine Tests</title>
+  <style>
+    body { font-family: monospace; background: #0b0e14; color: #e2e8f0; padding: 20px; }
+    .pass { color: #4ade80; }
+    .fail { color: #f87171; }
+  </style>
+</head>
+<body>
+  <h1>CombatEngine Unit Tests</h1>
+  <pre id="out">Running...</pre>
+  <script type="module">
+    import { runAllTests } from './tests/combat-engine.test.js';
+    const results = runAllTests();
+    const failed = results.filter((r) => !r.ok);
+    const lines = results.map((r) => `${r.ok ? 'PASS' : 'FAIL'} - ${r.name}${r.error ? ': ' + r.error : ''}`);
+    lines.push('', `SUMMARY: ${results.length - failed.length}/${results.length} passed`);
+    const out = document.getElementById('out');
+    out.textContent = lines.join('\n');
+    out.className = failed.length === 0 ? 'pass' : 'fail';
+    document.title = failed.length === 0 ? 'TESTS_PASSED' : 'TESTS_FAILED';
+  </script>
+</body>
+</html>

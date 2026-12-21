@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+  />
+  <meta name="theme-color" content="#0b0e14" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Aegis of the Spiral — Щит Прорыва</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top HUD -->
+    <header class="top-bar">
+      <div class="floor-badge">
+        <span class="biome-tag" id="biome-label">ГЛУБИНЫ КОПАТЕЛЕЙ</span>
+        <strong class="floor-title" id="floor-label">Этаж 1 / 4</strong>
+      </div>
+      <div class="top-actions">
+        <button id="btn-sound" class="icon-btn" type="button" aria-label="Звук" title="Звук">🔊</button>
+        <button id="btn-pause" class="icon-btn" type="button" aria-label="Пауза" title="Пауза">⏸</button>
+      </div>
+    </header>
+
+    <!-- Status Bars -->
+    <section class="status-strip" aria-label="Показатели отряда">
+      <div class="meter-block">
+        <div class="meter-head">
+          <span class="meter-name">HP БАСТИОНА</span>
+          <span class="meter-value" id="hp-text">100 / 100</span>
+        </div>
+        <div class="meter-track hp-track">
+          <div id="hp-fill" class="meter-fill hp-fill" style="width: 100%"></div>
+        </div>
+      </div>
+
+      <div class="meter-block">
+        <div class="meter-head">
+          <span class="meter-name">
+            СПИРАЛЬ
+            <span id="streak-pill" class="streak-pill hidden">×0</span>
+          </span>
+          <span class="meter-value" id="spiral-text">0%</span>
+        </div>
+        <div class="meter-track spiral-track">
+          <div class="spiral-mid-mark" aria-hidden="true"></div>
+          <div id="spiral-fill" class="meter-fill spiral-fill" style="width: 0%"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Isometric 2D Canvas Arena -->
+    <main class="arena-wrap" id="arena-wrap">
+      <canvas id="arena-canvas"></canvas>
+      <div id="overdrive-banner" class="overdrive-banner hidden">ОВЕРДРАЙВ БУРА</div>
+      <div id="hint-toast" class="hint-toast" aria-live="polite">
+        Жми <b>БЛОК</b> в золотой вспышке кольца — <b>Идеальный блок</b> сбросит КД и ударит в ответ!
+      </div>
+    </main>
+
+    <!-- Target & Combat Intel Strip -->
+    <section class="intel-strip" id="intel-strip">
+      <div class="target-info">
+        <span class="target-label">ЦЕЛЬ</span>
+        <strong id="target-name">—</strong>
+        <span id="target-status" class="target-status"></span>
+      </div>
+      <div class="target-hp-mini">
+        <div class="meter-track mini-track">
+          <div id="target-hp-fill" class="meter-fill enemy-fill" style="width: 100%"></div>
+        </div>
+        <span id="target-hp-text" class="mini-hp-text">0 / 0</span>
+      </div>
+    </section>
+
+    <!-- Controls Deck (Thumb-Friendly Portrait Layout) -->
+    <footer class="controls-deck">
+      <div class="left-skills">
+        <button id="btn-impulse" class="skill-btn impulse-btn" type="button" disabled>
+          <span class="skill-key">Q</span>
+          <span class="skill-title">Импульс бура</span>
+          <span class="skill-sub" id="impulse-sub">50% Спирали · Сбивает красный</span>
+        </button>
+
+        <button id="btn-overdrive" class="skill-btn overdrive-btn" type="button" disabled>
+          <span class="skill-key">E</span>
+          <span class="skill-title">Овердрайв</span>
+          <span class="skill-sub" id="overdrive-sub">100% Спирали · Парирует всё</span>
+        </button>
+      </div>
+
+      <button id="btn-block" class="block-btn" type="button">
+        <span class="block-cd-ring" id="block-cd-ring" aria-hidden="true"></span>
+        <span class="block-inner">
+          <span class="block-icon" aria-hidden="true">🛡</span>
+          <span class="block-label" id="block-label">БЛОК</span>
+          <span class="block-meta" id="block-meta">SPACE · 200мс окно</span>
+        </span>
+      </button>
+    </footer>
+
+    <!-- Overlay Modals (Start / Pause / Floor Clear / Victory / Defeat) -->
+    <div id="overlay" class="overlay">
+      <div class="modal-card" id="modal-card">
+        <div class="modal-eyebrow" id="modal-eyebrow">AEGIS OF THE SPIRAL · ЭТАП 1</div>
+        <h1 class="modal-title" id="modal-title">Щит Прорыва</h1>
+        <p class="modal-desc" id="modal-desc">
+          Враги атакуют в реальном времени. Лови удар в золотой вспышке (<b>0.2 сек</b>), чтобы сделать
+          <b>Идеальный блок</b>: 0 урона, мгновенный сброс КД и ответная ударная волна.
+        </p>
+
+        <ul class="legend-list" id="modal-legend">
+          <li><span class="dot amber"></span><b>Янтарный удар</b> — блокируй или парируй (×2 требует серию идеальных блоков).</li>
+          <li><span class="dot crimson"></span><b>Красный удар</b> — пробивает обычный щит! Сбивай <b>Импульсом (50%)</b> или парируй в <b>Овердрайве (100%)</b>.</li>
+          <li><span class="dot cyan"></span><b>Тап по врагу</b> на арене переключает цель (или клавиша <b>Tab</b>).</li>
+        </ul>
+
+        <div class="stats-grid hidden" id="modal-stats"></div>
+
+        <div class="modal-actions">
+          <button id="btn-primary" class="primary-btn" type="button">Начать прорыв</button>
+          <button id="btn-secondary" class="secondary-btn hidden" type="button">Заново с 1 этажа</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
