@@ -34,7 +34,7 @@
       <div class="meter-block">
         <div class="meter-head">
           <span class="meter-name">HP БАСТИОНА</span>
-          <span class="meter-value" id="hp-text">100 / 100</span>
+          <span class="meter-value" id="hp-text">110 / 110</span>
         </div>
         <div class="meter-track hp-track">
           <div id="hp-fill" class="meter-fill hp-fill" style="width: 100%"></div>
@@ -56,16 +56,17 @@
       </div>
     </section>
 
-    <!-- Isometric 2D Canvas Arena -->
+    <!-- Isometric 2D Pixel-Art Canvas Arena -->
     <main class="arena-wrap" id="arena-wrap">
       <canvas id="arena-canvas"></canvas>
       <div id="overdrive-banner" class="overdrive-banner hidden">ОВЕРДРАЙВ БУРА</div>
+      <div id="unison-banner" class="unison-banner hidden">⚡ UNISON ОКНО!</div>
       <div id="hint-toast" class="hint-toast" aria-live="polite">
-        Жми <b>БЛОК</b> в золотой вспышке кольца — <b>Идеальный блок</b> сбросит КД и ударит в ответ!
+        Лови <b>золотую вспышку (0.2с)</b> — <b>Идеальный блок</b> сбросит КД и ударит в ответ!
       </div>
     </main>
 
-    <!-- Target & Combat Intel Strip -->
+    <!-- Target & Debuff Intel Strip -->
     <section class="intel-strip" id="intel-strip">
       <div class="target-info">
         <span class="target-label">ЦЕЛЬ</span>
@@ -80,7 +81,10 @@
       </div>
     </section>
 
-    <!-- Controls Deck (Thumb-Friendly Portrait Layout) -->
+    <!-- 3-Column Companion Skill Dock (2 active skills + live passive per companion) -->
+    <section class="party-dock" id="party-dock" aria-label="Навыки напарников"></section>
+
+    <!-- Bottom Shieldbearer Controls Deck -->
     <footer class="controls-deck">
       <div class="left-skills">
         <button id="btn-impulse" class="skill-btn impulse-btn" type="button" disabled>
@@ -101,26 +105,50 @@
         <span class="block-inner">
           <span class="block-icon" aria-hidden="true">🛡</span>
           <span class="block-label" id="block-label">БЛОК</span>
-          <span class="block-meta" id="block-meta">SPACE · 200мс окно</span>
+          <span class="block-meta" id="block-meta">SPACE · 200мс</span>
         </span>
       </button>
     </footer>
 
-    <!-- Overlay Modals (Start / Pause / Floor Clear / Victory / Defeat) -->
+    <!-- Interactive Tutorial Banner (non-blocking spotlight prompt) -->
+    <div id="tutorial-banner" class="tutorial-banner hidden" role="dialog" aria-live="assertive">
+      <div class="tutorial-head">
+        <span class="tutorial-title" id="tutorial-title">ОБУЧЕНИЕ</span>
+        <button id="btn-skip-tutorial" class="tutorial-skip-btn" type="button">Пропустить</button>
+      </div>
+      <p class="tutorial-body" id="tutorial-body"></p>
+    </div>
+
+    <!-- Tactical Pause Tooltip (long-press any skill or passive) -->
+    <div id="tooltip-overlay" class="tooltip-overlay hidden">
+      <div class="tooltip-card">
+        <div class="tooltip-eyebrow" id="tooltip-eyebrow">НАВЫК · ТАКТИЧЕСКАЯ ПАУЗА</div>
+        <h3 class="tooltip-title" id="tooltip-title">Название</h3>
+        <p class="tooltip-body" id="tooltip-body"></p>
+        <button id="btn-close-tooltip" class="secondary-btn" type="button">Продолжить бой</button>
+      </div>
+    </div>
+
+    <!-- Main Overlay Modals (Start / Pause / Floor Clear / Victory / Defeat) -->
     <div id="overlay" class="overlay">
       <div class="modal-card" id="modal-card">
-        <div class="modal-eyebrow" id="modal-eyebrow">AEGIS OF THE SPIRAL · ЭТАП 1</div>
+        <div class="modal-eyebrow" id="modal-eyebrow">AEGIS OF THE SPIRAL · ЭТАП 2</div>
         <h1 class="modal-title" id="modal-title">Щит Прорыва</h1>
         <p class="modal-desc" id="modal-desc">
-          Враги атакуют в реальном времени. Лови удар в золотой вспышке (<b>0.2 сек</b>), чтобы сделать
-          <b>Идеальный блок</b>: 0 урона, мгновенный сброс КД и ответная ударная волна.
+          Изометрическая JRPG на реакцию и смекалку: парируй в окно <b>0.2 сек</b>, собирай отряд
+          (<b>Кира</b>, <b>Рен</b>, <b>Элиас</b>) и комбинируй их навыки в <b>синергии и Unison</b>.
         </p>
 
         <ul class="legend-list" id="modal-legend">
-          <li><span class="dot amber"></span><b>Янтарный удар</b> — блокируй или парируй (×2 требует серию идеальных блоков).</li>
-          <li><span class="dot crimson"></span><b>Красный удар</b> — пробивает обычный щит! Сбивай <b>Импульсом (50%)</b> или парируй в <b>Овердрайве (100%)</b>.</li>
-          <li><span class="dot cyan"></span><b>Тап по врагу</b> на арене переключает цель (или клавиша <b>Tab</b>).</li>
+          <li><span class="dot amber"></span><b>Янтарный</b> — блокируй или парируй (×2/×3 требует серию идеальных блоков).</li>
+          <li><span class="dot crimson"></span><b>Красный</b> — пробивает щит! Сбивай <b>Шагом Рена</b>, <b>Импульсом</b> или парируй в <b>Овердрайве</b>.</li>
+          <li><span class="dot purple"></span><b>Фиолетовый</b> — бьёт в напарника (оглушит на 5с). Идеальный блок <b>отражает луч</b> (а с Призмой — по всем!).</li>
         </ul>
+
+        <label class="tutorial-toggle" id="tutorial-toggle-wrap">
+          <input type="checkbox" id="chk-tutorial" checked />
+          <span>Интерактивное обучение в бою (4 подсказки)</span>
+        </label>
 
         <div class="stats-grid hidden" id="modal-stats"></div>
 

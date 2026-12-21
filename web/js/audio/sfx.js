@@ -1,6 +1,6 @@
 /**
- * Procedural Web Audio API SFX Engine.
- * Zero external audio assets needed for MVP; auto-unlocks on first user gesture.
+ * Procedural Web Audio API SFX Engine (Stage 2: Parry, Skills, Synergies, Unison & Reflect).
+ * Zero external audio assets needed; auto-unlocks on first user gesture.
  */
 
 const MUTE_STORAGE_KEY = 'aegis_sfx_muted_v1';
@@ -75,19 +75,20 @@ export class SoundEngine {
     this._tone(620, 740, 0.055, 'triangle', 0.08);
   }
 
-  playTelegraphFlash(isRed) {
-    if (isRed) {
+  playTelegraphFlash(type) {
+    if (type === 'red') {
       this._tone(240, 180, 0.14, 'sawtooth', 0.11);
       this._tone(480, 360, 0.12, 'square', 0.06, 0.04);
+    } else if (type === 'purple') {
+      this._tone(920, 1380, 0.1, 'sine', 0.09);
+      this._tone(680, 1020, 0.09, 'triangle', 0.07, 0.03);
     } else {
-      // Subtle crisp "tick" right as the 200ms Perfect Guard window opens
       this._tone(1180, 1480, 0.055, 'sine', 0.08);
     }
   }
 
   playPerfectGuard(streak = 1, isRedParry = false) {
     const pitchBoost = Math.min(1.45, 1 + (streak - 1) * 0.08);
-    // Metallic shield chime + sub punch
     this._tone(880 * pitchBoost, 1320 * pitchBoost, 0.24, 'triangle', 0.22);
     this._tone(1760 * pitchBoost, 2240 * pitchBoost, 0.18, 'sine', 0.14, 0.01);
     this._tone(150, 52, 0.16, 'sine', 0.24);
@@ -112,8 +113,46 @@ export class SoundEngine {
     }
   }
 
+  playSkillCast(skillId) {
+    if (skillId === 'spiral_mine') {
+      this._tone(440, 310, 0.09, 'square', 0.09);
+      this._tone(780, 960, 0.08, 'sine', 0.09, 0.05);
+    } else if (skillId === 'harpoon_drill') {
+      this._tone(220, 620, 0.16, 'sawtooth', 0.14);
+    } else if (skillId === 'shadow_step') {
+      this._tone(960, 320, 0.11, 'triangle', 0.14);
+      this._tone(520, 1180, 0.12, 'sawtooth', 0.11, 0.04);
+    } else if (skillId === 'harvest') {
+      this._tone(680, 180, 0.24, 'sawtooth', 0.16);
+      this._tone(180, 60, 0.22, 'sine', 0.2, 0.06);
+    } else if (skillId === 'crystal_prism') {
+      this._tone(880, 1760, 0.18, 'sine', 0.12);
+      this._tone(1320, 2093, 0.18, 'triangle', 0.1, 0.05);
+    } else if (skillId === 'frost_chains') {
+      this._tone(1400, 520, 0.28, 'sine', 0.13);
+      this._tone(980, 380, 0.24, 'triangle', 0.1, 0.04);
+    } else {
+      this.playUiClick();
+    }
+  }
+
+  playSynergyBurst() {
+    this._tone(523.25, 1046.5, 0.24, 'triangle', 0.18);
+    this._tone(783.99, 1567.98, 0.22, 'sine', 0.15, 0.04);
+    this._tone(140, 48, 0.22, 'sawtooth', 0.18);
+  }
+
+  playUnison() {
+    const notes = [587.33, 880, 1174.66, 1760];
+    notes.forEach((n, i) => this._tone(n, n * 1.05, 0.22, 'triangle', 0.15, i * 0.035));
+  }
+
+  playHeal() {
+    this._tone(523.25, 659.25, 0.16, 'sine', 0.11);
+    this._tone(659.25, 1046.5, 0.22, 'sine', 0.12, 0.08);
+  }
+
   playSpiralImpulse(interruptedRed = false) {
-    // Rising drill whir + heavy slam
     this._tone(180, 680, 0.18, 'sawtooth', 0.15);
     this._tone(120, 45, 0.22, 'sine', 0.24, 0.08);
     if (interruptedRed) {

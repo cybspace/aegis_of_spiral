@@ -6,7 +6,7 @@
  * - Strict bypass for non-GET and cross-origin requests (GAS / telegram.org).
  */
 
-const CACHE_NAME = 'aegis-spiral-v1';
+const CACHE_NAME = 'aegis-spiral-v2';
 const NETWORK_TIMEOUT_MS = 2500;
 
 const PRECACHE_ASSETS = [
@@ -21,6 +21,7 @@ const PRECACHE_ASSETS = [
   './js/app.js',
   './js/audio/sfx.js',
   './js/data/encounters.js',
+  './js/data/heroes.js',
   './js/engine/clock.js',
   './js/engine/combat-engine.js',
   './js/engine/rng.js',
@@ -28,6 +29,8 @@ const PRECACHE_ASSETS = [
   './js/render/arena-renderer.js',
   './js/render/iso.js',
   './js/render/particles.js',
+  './js/render/pixel-sprites.js',
+  './js/ui/tutorial.js',
 ];
 
 self.addEventListener('install', (event) => {
@@ -78,7 +81,6 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Navigation requests -> always serve ./index.html (ignore ?api=...)
   if (req.mode === 'navigate') {
     event.respondWith(
       fetchWithTimeout('./index.html', NETWORK_TIMEOUT_MS)
@@ -94,7 +96,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache-First for icons / static media
   if (url.pathname.includes('/icons/')) {
     event.respondWith(
       caches.match(req).then(
@@ -112,7 +113,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-First with timeout for app code
   event.respondWith(
     fetchWithTimeout(req, NETWORK_TIMEOUT_MS)
       .then((res) => {
