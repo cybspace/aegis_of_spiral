@@ -77,6 +77,17 @@ export class TutorialManager {
     this.activeStep = null;
   }
 
+  resetAll() {
+    this.enabled = true;
+    this.completedSteps.clear();
+    this.activeStep = null;
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  }
+
   canTrigger(stepId) {
     return this.enabled && !this.activeStep && !this.completedSteps.has(stepId);
   }

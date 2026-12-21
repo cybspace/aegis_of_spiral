@@ -116,6 +116,10 @@ export class CombatEngine {
     this.recruitedIds = new Set(this.unlockAllCompanions ? COMPANIONS.map((c) => c.id) : []);
     /** @type {Set<string>} */
     this.ownedPassives = new Set();
+    /** @type {Set<number>} */
+    this.solvedCampfires = new Set();
+    /** @type {any} */
+    this.lastCampfireCheckpoint = null;
 
     this.runModifiers = {
       bonusMaxHp: 0,
@@ -219,6 +223,74 @@ export class CombatEngine {
     return this.ownedPassives.has(passiveId);
   }
 
+  markCampfireSolved(floor) {
+    if (typeof floor === 'number') {
+      this.solvedCampfires.add(floor);
+    }
+  }
+
+  isCampfireSolved(floor) {
+    return this.solvedCampfires.has(floor);
+  }
+
+  saveCampfireCheckpoint(campfireFloor, nextFloorIndex) {
+    this.lastCampfireCheckpoint = {
+      campfireFloor,
+      nextFloorIndex,
+      recruitedIds: [...this.recruitedIds],
+      ownedPassives: [...this.ownedPassives],
+      solvedCampfires: [...this.solvedCampfires],
+      runModifiers: { ...this.runModifiers },
+      branchHistory: { ...this.branchHistory },
+      stats: { ...this.stats },
+    };
+    return this.lastCampfireCheckpoint;
+  }
+
+  getLastCampfireFloor() {
+    return this.lastCampfireCheckpoint?.campfireFloor ?? null;
+  }
+
+  /**
+   * Restore state after death to the last reached campfire checkpoint (e.g. Floor 10 or 20),
+   * or back to Floor 1 if no campfire has been reached yet.
+   */
+  restoreLastCampfireCheckpoint() {
+    const cp = this.lastCampfireCheckpoint;
+    if (!cp) {
+      this.loadFloor(0, { fullReset: true });
+      return {
+        restoredToCampfire: false,
+        campfireFloor: null,
+        nextFloorIndex: 0,
+        nextFloor: 1,
+      };
+    }
+
+    this.recruitedIds = new Set(cp.recruitedIds);
+    this.ownedPassives = new Set(cp.ownedPassives);
+    this.solvedCampfires = new Set(cp.solvedCampfires);
+    this.runModifiers = { ...cp.runModifiers };
+    this.branchHistory = { ...cp.branchHistory };
+    this.stats = { ...this._createEmptyStats(), ...(cp.stats || {}) };
+
+    this.loadFloor(cp.nextFloorIndex, { fullReset: false, skipHeal: true });
+    this.hero.maxHp = BALANCE.maxHp + this.runModifiers.bonusMaxHp;
+    this.hero.hp = this.hero.maxHp;
+    this.hero.spiral = 0;
+    this.hero.overdriveMs = 0;
+    for (const comp of Object.values(this.companions)) {
+      comp.charge = 0;
+    }
+
+    return {
+      restoredToCampfire: true,
+      campfireFloor: cp.campfireFloor,
+      nextFloorIndex: cp.nextFloorIndex,
+      nextFloor: FLOOR_ENCOUNTERS[cp.nextFloorIndex]?.floor || cp.nextFloorIndex + 1,
+    };
+  }
+
   applyCampfirePassive(passiveId) {
     if (passiveId) {
       this.ownedPassives.add(passiveId);
@@ -271,8 +343,10 @@ export class CombatEngine {
 
   /**
    * Export compact mid-run snapshot for localStorage persistence between floors.
+   * @param {number} [nextFloorIdx]
+   * @param {{ pendingCampfireFloor?: number | null, isCampfireRespawn?: boolean }} [extra]
    */
-  exportRunState(nextFloorIdx = this.floorIndex) {
+  exportRunState(nextFloorIdx = this.floorIndex, extra = {}) {
     return {
       seed: this.seed,
       floorIndex: nextFloorIdx,
@@ -281,6 +355,20 @@ export class CombatEngine {
       spiral: this.hero.spiral,
       recruitedIds: [...this.recruitedIds],
       ownedPassives: [...this.ownedPassives],
+      solvedCampfires: [...this.solvedCampfires],
+      lastCampfireCheckpoint: this.lastCampfireCheckpoint
+        ? {
+            ...this.lastCampfireCheckpoint,
+            recruitedIds: [...this.lastCampfireCheckpoint.recruitedIds],
+            ownedPassives: [...this.lastCampfireCheckpoint.ownedPassives],
+            solvedCampfires: [...this.lastCampfireCheckpoint.solvedCampfires],
+            runModifiers: { ...this.lastCampfireCheckpoint.runModifiers },
+            branchHistory: { ...this.lastCampfireCheckpoint.branchHistory },
+            stats: { ...this.lastCampfireCheckpoint.stats },
+          }
+        : null,
+      pendingCampfireFloor: extra.pendingCampfireFloor ?? null,
+      isCampfireRespawn: Boolean(extra.isCampfireRespawn),
       runModifiers: { ...this.runModifiers },
       branchHistory: { ...this.branchHistory },
       stats: { ...this.stats },
@@ -296,6 +384,39 @@ export class CombatEngine {
     this.rng = createRng(this.seed);
     this.recruitedIds = new Set(Array.isArray(saved.recruitedIds) ? saved.recruitedIds : []);
     this.ownedPassives = new Set(Array.isArray(saved.ownedPassives) ? saved.ownedPassives : []);
+    this.solvedCampfires = new Set(
+      Array.isArray(saved.solvedCampfires) ? saved.solvedCampfires : [],
+    );
+    this.lastCampfireCheckpoint = saved.lastCampfireCheckpoint
+      ? {
+          ...saved.lastCampfireCheckpoint,
+          recruitedIds: [...(saved.lastCampfireCheckpoint.recruitedIds || [])],
+          ownedPassives: [...(saved.lastCampfireCheckpoint.ownedPassives || [])],
+          solvedCampfires: [...(saved.lastCampfireCheckpoint.solvedCampfires || [])],
+          runModifiers: {
+            bonusMaxHp: saved.lastCampfireCheckpoint.runModifiers?.bonusMaxHp || 0,
+            counterDmgMult: saved.lastCampfireCheckpoint.runModifiers?.counterDmgMult || 1.0,
+            spiralGainMult: saved.lastCampfireCheckpoint.runModifiers?.spiralGainMult || 1.0,
+          },
+          branchHistory: { ...(saved.lastCampfireCheckpoint.branchHistory || {}) },
+          stats: { ...this._createEmptyStats(), ...(saved.lastCampfireCheckpoint.stats || {}) },
+        }
+      : saved.lastCampfireCheckpoint === undefined && saved.floorIndex >= 10
+        ? {
+            campfireFloor: saved.floorIndex >= 20 ? 20 : 10,
+            nextFloorIndex: saved.floorIndex >= 20 ? 20 : 10,
+            recruitedIds: [...this.recruitedIds],
+            ownedPassives: [...this.ownedPassives],
+            solvedCampfires: saved.floorIndex >= 20 ? [10, 20] : [10],
+            runModifiers: {
+              bonusMaxHp: saved.runModifiers?.bonusMaxHp || 0,
+              counterDmgMult: saved.runModifiers?.counterDmgMult || 1.0,
+              spiralGainMult: saved.runModifiers?.spiralGainMult || 1.0,
+            },
+            branchHistory: { ...(saved.branchHistory || {}) },
+            stats: { ...this._createEmptyStats(), ...(saved.stats || {}) },
+          }
+        : null;
     this.runModifiers = {
       bonusMaxHp: saved.runModifiers?.bonusMaxHp || 0,
       counterDmgMult: saved.runModifiers?.counterDmgMult || 1.0,
@@ -323,6 +444,8 @@ export class CombatEngine {
       this.runModifiers = { bonusMaxHp: 0, counterDmgMult: 1.0, spiralGainMult: 1.0 };
       this.branchHistory = {};
       this.ownedPassives = new Set();
+      this.solvedCampfires = new Set();
+      this.lastCampfireCheckpoint = null;
       this.recruitedIds = new Set(this.unlockAllCompanions ? COMPANIONS.map((c) => c.id) : []);
       this.hero.maxHp = BALANCE.maxHp;
       this.hero.hp = BALANCE.maxHp;

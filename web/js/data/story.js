@@ -91,6 +91,71 @@ export const CODEX_PAGES = {
 export const CODEX_ORDER = ['page_1', 'page_2', 'note_lira', 'page_3', 'page_4', 'page_5', 'page_6'];
 
 /**
+ * Mandatory Campfire Seal Riddles (Floors 10, 20, 30).
+ * Every answer is directly hidden in inscriptions (CODEX_PAGES) discovered BEFORE that campfire!
+ */
+export const CAMPFIRE_RIDDLES = {
+  10: {
+    floor: 10,
+    eyebrow: 'ПЕЧАТЬ ПРИВАЛА I · ЭТАЖ 10',
+    title: 'ЗАГАДКА ПЕРВОГО КОСТРА',
+    sourcePageId: 'page_1',
+    requiredPageIds: ['page_1', 'page_2'],
+    question:
+      'Чтобы печать пропустила тебя выше, вспомни письмена о Поверхности: какого цвета стал горизонт в тот вечер, когда умолкли птицы перед гулом?',
+    hint: 'Ответ скрыт в свитке СТР. 07 («Обрывок о небе»). Открой Дневник и перечитай письмена!',
+    solvedText:
+      'Печать I яруса вспыхивает золотом — память о медном горизонте открыла путь выше!',
+    options: [
+      { id: 'ash', label: 'Цвета пепла', correct: false },
+      { id: 'copper', label: 'Цвета меди', correct: true },
+      { id: 'emerald', label: 'Цвета изумруда', correct: false },
+      { id: 'indigo', label: 'Цвета индиго', correct: false },
+    ],
+  },
+  20: {
+    floor: 20,
+    eyebrow: 'ПЕЧАТЬ ПРИВАЛА II · ЭТАЖ 20',
+    title: 'ЗАГАДКА ВТОРОГО КОСТРА',
+    sourcePageId: 'page_3',
+    requiredPageIds: ['page_1', 'page_2', 'note_lira', 'page_3'],
+    question:
+      'Печать Цеха требует вспомнить День Разлома: катастрофа упала сверху, и за три рассвета города на Поверхности обратились в...',
+    hint: 'Ответ скрыт в свитке СТР. 23 («День Разлома»). Загляни в Дневник с найденными письменами!',
+    solvedText:
+      'Печать II яруса разомкнулась — горькая правда о стеклянной пыли открыла дорогу в Сады!',
+    options: [
+      { id: 'slag', label: 'В железный шлак', correct: false },
+      { id: 'salt', label: 'В каменную соль', correct: false },
+      { id: 'glass_dust', label: 'В стеклянную пыль', correct: true },
+      { id: 'black_ash', label: 'В чёрный пепел', correct: false },
+    ],
+  },
+  30: {
+    floor: 30,
+    eyebrow: 'ПОСЛЕДНЯЯ ПЕЧАТЬ · ЭТАЖ 30',
+    title: 'ЗАГАДКА ВЕРХНЕГО КОСТРА',
+    sourcePageId: 'page_5',
+    requiredPageIds: ['page_1', 'page_2', 'note_lira', 'page_3', 'page_4', 'page_5'],
+    question:
+      'Перед створками верхнего купола лежит последняя печать. Чем на самом деле оказалось солнце в Садах верхнего яруса?',
+    hint: 'Ответ скрыт в свитке СТР. 39 («Ложное солнце»). Перечитай письмена в Дневнике!',
+    solvedText:
+      'Последняя печать снята! Механизмы верхнего купола дрогнули — путь к настоящему Небу открыт!',
+    options: [
+      { id: 'mirror', label: 'Зеркалом Совета', correct: false },
+      { id: 'reactor', label: 'Пламенем реактора', correct: false },
+      { id: 'beacon', label: 'Древним маяком', correct: false },
+      { id: 'dome_crystal', label: 'Кристаллом под куполом', correct: true },
+    ],
+  },
+};
+
+export function getCampfireRiddle(floor) {
+  return CAMPFIRE_RIDDLES[floor] || null;
+}
+
+/**
  * Branching Story Forks — NEVER gate lore behind skipping a rescue!
  * On Fork 12, Archer Lira's note ALWAYS opens first; the player simply chooses:
  *   Left branch = Rescue & recruit ally

@@ -6,7 +6,7 @@
  * - Strict bypass for non-GET and cross-origin requests (GAS / telegram.org).
  */
 
-const CACHE_NAME = 'aegis-spiral-v8';
+const CACHE_NAME = 'aegis-spiral-v9';
 const NETWORK_TIMEOUT_MS = 4500;
 
 const PRECACHE_ASSETS = [
@@ -33,6 +33,7 @@ const PRECACHE_ASSETS = [
   './js/render/sumi-characters.js',
   './js/render/sumi-icons.js',
   './js/storage/codex-store.js',
+  './js/ui/campfire-scene.js',
   './js/ui/tower-map.js',
   './js/ui/tutorial.js',
 ];

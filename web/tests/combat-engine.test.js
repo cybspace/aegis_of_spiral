@@ -7,7 +7,13 @@
  */
 
 import { FLOOR_ENCOUNTERS } from '../js/data/encounters.js';
-import { getCampfireChoices, STORY_FORKS } from '../js/data/story.js';
+import {
+  CAMPFIRE_RIDDLES,
+  CODEX_PAGES,
+  getCampfireChoices,
+  getCampfireRiddle,
+  STORY_FORKS,
+} from '../js/data/story.js';
 import { BALANCE, CombatEngine } from '../js/engine/combat-engine.js';
 import { createRng, getDailySeed } from '../js/engine/rng.js';
 import { CodexStore } from '../js/storage/codex-store.js';
@@ -213,6 +219,83 @@ export function runAllTests() {
     tm.resetForReplay();
     assert(tm.trigger('lira_basic')?.actionType === 'companion:lira', 'Tutorial step ok');
     assert(tm.completeIfMatches('companion:lira'), 'Tutorial completion ok');
+  });
+
+  test('Campfire Riddles (Floors 10, 20, 30): every riddle has 1 correct answer hidden in prior inscriptions', () => {
+    for (const floor of [10, 20, 30]) {
+      const riddle = getCampfireRiddle(floor);
+      assert(riddle && CAMPFIRE_RIDDLES[floor], `Campfire floor ${floor} must define a riddle`);
+      assert(Boolean(CODEX_PAGES[riddle.sourcePageId]), `Riddle ${floor} must point to a valid Codex page`);
+
+      // Verify sourcePageId is discovered strictly BEFORE this campfire floor
+      const sourceEncounter = FLOOR_ENCOUNTERS.find((enc) => enc.lorePageId === riddle.sourcePageId);
+      assert(
+        sourceEncounter && sourceEncounter.floor < floor,
+        `Riddle ${floor} source page ${riddle.sourcePageId} must be discovered before floor ${floor}`,
+      );
+
+      const correctOptions = riddle.options.filter((o) => o.correct);
+      assert(correctOptions.length === 1, `Riddle ${floor} must have exactly 1 correct answer`);
+      assert(riddle.options.length >= 3, `Riddle ${floor} must have multiple choices`);
+    }
+  });
+
+  test('Death checkpoint fallback: pre-10 falls to Floor 1; dying on Floor 15 falls back to Campfire 10', () => {
+    // 1. Dying on Floor 5 (before reaching Campfire 10) restarts at Floor 1
+    const eEarly = new CombatEngine({ seed: 'death_early' });
+    eEarly.loadFloor(4, { fullReset: false });
+    const resEarly = eEarly.restoreLastCampfireCheckpoint();
+    assert(resEarly.restoredToCampfire === false && resEarly.nextFloor === 1, 'Pre-campfire death returns to Floor 1');
+    assert(eEarly.floorIndex === 0, 'Engine must be back at Floor 1');
+
+    // 2. Reaching Campfire 10 -> solving riddle -> picking passive -> climbing to Floor 15 -> dying -> falls back to Campfire 10!
+    const eMid = new CombatEngine({ seed: 'death_15' });
+    eMid.markCampfireSolved(10);
+    eMid.applyCampfirePassive('shield_overdrive_heal');
+    eMid.saveCampfireCheckpoint(10, 10);
+
+    // Advance past Floor 11 & rescue Lira on Floor 12, then reach Floor 15 (index 14)
+    eMid.applyForkChoice(11, STORY_FORKS.fork_lira.choices[0]);
+    assert(eMid.companions.lira.unlocked, 'Lira recruited at Floor 12');
+    eMid.loadFloor(14, { fullReset: false });
+    eMid.hero.hp = 0;
+
+    const resMid = eMid.restoreLastCampfireCheckpoint();
+    assert(resMid.restoredToCampfire === true, 'Must restore to campfire checkpoint');
+    assert(resMid.campfireFloor === 10, `Expected fallback to Campfire 10, got ${resMid.campfireFloor}`);
+    assert(resMid.nextFloorIndex === 10 && resMid.nextFloor === 11, 'Resumes climb from Campfire 10 -> Floor 11');
+    assert(eMid.hero.hp === eMid.hero.maxHp, 'Campfire respawn restores full HP');
+    assert(eMid.hasPassive('shield_overdrive_heal'), 'Campfire 10 passive must be preserved');
+    assert(eMid.isCampfireSolved(10), 'Campfire 10 solved state preserved');
+    assert(!eMid.companions.lira.unlocked, 'Floor 12 recruit is rolled back when falling back to Floor 10');
+
+    // Verify serialization preserves checkpoint & solvedCampfires
+    const exported = eMid.exportRunState(12, { pendingCampfireFloor: 10, isCampfireRespawn: true });
+    const eRestored = new CombatEngine({ seed: 'other' });
+    assert(eRestored.importRunState(exported), 'Import with checkpoint succeeds');
+    assert(eRestored.getLastCampfireFloor() === 10, 'Checkpoint floor 10 preserved across save/load');
+    assert(eRestored.isCampfireSolved(10), 'Solved campfire preserved across save/load');
+  });
+
+  test('Full progress reset wipes Codex, Prologue, Active Run and Tutorial cleanly', () => {
+    const store = new CodexStore();
+    store.unlockPage('page_1');
+    store.unlockPage('page_2');
+    store.markPrologueSeen();
+    store.saveActiveRun({ floorIndex: 14, hp: 90 });
+    assert(store.hasAnyProgress() && store.getCount() >= 2 && store.prologueSeen, 'Progress populated');
+
+    store.resetAllProgress();
+    assert(store.getCount() === 0, 'All codex pages cleared');
+    assert(store.prologueSeen === false, 'Prologue seen reset');
+    assert(store.loadActiveRun() === null, 'Active run cleared');
+    assert(store.hasAnyProgress() === false, 'No progress remains');
+
+    const tm = new TutorialManager();
+    tm.skipAll();
+    assert(tm.enabled === false, 'Tutorial skipped');
+    tm.resetAll();
+    assert(tm.enabled === true && tm.completedSteps.size === 0, 'Tutorial restored to first-launch state');
   });
 
   return results;

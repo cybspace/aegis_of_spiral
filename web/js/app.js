@@ -12,6 +12,7 @@ import {
   CODEX_ORDER,
   CODEX_PAGES,
   getCampfireChoices,
+  getCampfireRiddle,
   PROLOGUE_SLIDES,
   STORY_FORKS,
 } from './data/story.js';
@@ -23,6 +24,7 @@ import { ArenaRenderer } from './render/arena-renderer.js';
 import { EffectsManager } from './render/particles.js';
 import { getSumiIconUrl } from './render/sumi-icons.js';
 import { CodexStore } from './storage/codex-store.js';
+import { CampfireSceneRenderer } from './ui/campfire-scene.js';
 import { TowerMapRenderer } from './ui/tower-map.js';
 import { TutorialManager } from './ui/tutorial.js';
 
@@ -80,6 +82,8 @@ const dom = {
   prologueArt: el('prologue-art'),
   imgPrologue: /** @type {HTMLImageElement} */ (el('img-prologue')),
   prologueDots: el('prologue-dots'),
+  campfireWrap: el('campfire-wrap'),
+  campfireCanvas: /** @type {HTMLCanvasElement} */ (el('campfire-canvas')),
   mapWrap: el('map-wrap'),
   mapCanvas: /** @type {HTMLCanvasElement} */ (el('map-canvas')),
   modalEyebrow: el('modal-eyebrow'),
@@ -89,6 +93,11 @@ const dom = {
   foundPageNum: el('found-page-num'),
   foundPageTitle: el('found-page-title'),
   foundPageText: el('found-page-text'),
+  riddleBox: el('riddle-box'),
+  btnRiddleCodex: /** @type {HTMLButtonElement} */ (el('btn-riddle-codex')),
+  riddleQuestion: el('riddle-question'),
+  riddleOptions: el('riddle-options'),
+  riddleFeedback: el('riddle-feedback'),
   forkChoices: el('fork-choices'),
   modalLegend: el('modal-legend'),
   tutorialToggleWrap: el('tutorial-toggle-wrap'),
@@ -97,6 +106,7 @@ const dom = {
   modalActions: el('modal-actions'),
   btnPrimary: /** @type {HTMLButtonElement} */ (el('btn-primary')),
   btnSecondary: /** @type {HTMLButtonElement} */ (el('btn-secondary')),
+  btnResetAll: /** @type {HTMLButtonElement} */ (el('btn-reset-all')),
 };
 
 const clock = new SimulationClock();
@@ -107,14 +117,18 @@ const tutorial = new TutorialManager();
 const engine = new CombatEngine({ seed: getDailySeed() });
 const renderer = new ArenaRenderer(dom.arenaCanvas, fx);
 const towerMap = new TowerMapRenderer(dom.mapCanvas);
+const campfireScene = new CampfireSceneRenderer(dom.campfireCanvas);
 
-let modalMode = 'prologue'; // 'prologue' | 'start' | 'campfire' | 'map' | 'pause' | 'victory' | 'defeat' | null
+let modalMode = 'prologue'; // 'prologue' | 'start' | 'campfire' | 'map' | 'recruit' | 'pause' | 'victory' | 'defeat' | 'confirm_reset' | null
+let modalOpts = {};
+let resetReturnState = null;
 let prologueSlideIdx = 0;
 let pendingTransition = null;
 let isAnimatingMap = false;
 let tooltipOpen = false;
 let lastFrameTime = 0;
 let floorTutorialTimer = null;
+let riddleAdvanceTimer = null;
 
 /** @type {Record<string, any>} */
 const partyDom = {};
@@ -371,9 +385,92 @@ function renderPrologueSlide() {
   dom.btnSecondary.textContent = 'ПРОПУСТИТЬ';
 }
 
+function ensurePriorLoreUnlocked(campfireFloor) {
+  let unlockedAny = false;
+  for (const enc of FLOOR_ENCOUNTERS) {
+    if (enc.floor < campfireFloor && enc.lorePageId) {
+      if (codex.unlockPage(enc.lorePageId)) unlockedAny = true;
+    }
+    if (enc.floor < campfireFloor && enc.forkId) {
+      const fork = STORY_FORKS[enc.forkId];
+      if (fork?.alwaysUnlockPageId && codex.unlockPage(fork.alwaysUnlockPageId)) {
+        unlockedAny = true;
+      }
+    }
+  }
+  if (unlockedAny) updateCodexBadge();
+}
+
+function renderCampfireRiddle(riddle, opts) {
+  dom.riddleQuestion.textContent = riddle.question;
+  dom.riddleFeedback.textContent = '';
+  dom.riddleFeedback.className = 'riddle-feedback hidden';
+  dom.riddleOptions.innerHTML = '';
+
+  let locked = false;
+  for (const option of riddle.options) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'riddle-option-btn';
+    btn.textContent = option.label;
+    btn.addEventListener('click', () => {
+      if (locked) return;
+      sfx.unlock();
+
+      if (option.correct) {
+        locked = true;
+        btn.classList.add('correct');
+        for (const other of dom.riddleOptions.querySelectorAll('button')) {
+          other.disabled = true;
+        }
+        dom.riddleFeedback.textContent = riddle.solvedText;
+        dom.riddleFeedback.className = 'riddle-feedback success';
+        sfx.playUnison();
+        telegram.haptic('success');
+
+        engine.markCampfireSolved(opts.floor);
+        campfireScene.setRiddleSolved(true);
+        if (!opts.isFinalCampfire) {
+          codex.saveActiveRun(
+            engine.exportRunState(opts.nextFloorIndex, {
+              pendingCampfireFloor: opts.floor,
+              isCampfireRespawn: false,
+            }),
+          );
+        }
+
+        if (riddleAdvanceTimer) window.clearTimeout(riddleAdvanceTimer);
+        riddleAdvanceTimer = window.setTimeout(() => {
+          riddleAdvanceTimer = null;
+          if (modalMode === 'campfire') {
+            showModal('campfire', opts);
+          }
+        }, 620);
+      } else {
+        btn.classList.remove('wrong');
+        void btn.offsetWidth;
+        btn.classList.add('wrong');
+        sfx.playHitTaken(false);
+        telegram.haptic('error');
+        dom.riddleFeedback.textContent = `Неверно! ${riddle.hint}`;
+        dom.riddleFeedback.className = 'riddle-feedback';
+      }
+    });
+    dom.riddleOptions.append(btn);
+  }
+}
+
 function renderCampfireChoices(floor, nextTransition) {
   const choices = getCampfireChoices(floor, engine.recruitedIds, engine.ownedPassives);
   dom.forkChoices.innerHTML = '';
+
+  if (choices.length === 0) {
+    dom.forkChoices.classList.add('hidden');
+    dom.modalActions.classList.remove('hidden');
+    dom.btnPrimary.textContent = `ПРОДОЛЖИТЬ (ЭТАЖ ${nextTransition.nextFloor})`;
+    dom.btnSecondary.classList.add('hidden');
+    return;
+  }
 
   for (const p of choices) {
     const card = document.createElement('button');
@@ -391,11 +488,41 @@ function renderCampfireChoices(floor, nextTransition) {
       sfx.unlock();
       sfx.playHeal();
       engine.applyCampfirePassive(p.id);
+      engine.saveCampfireCheckpoint(floor, nextTransition.nextFloorIndex);
       codex.saveActiveRun(engine.exportRunState(nextTransition.nextFloorIndex));
       showModal('map', nextTransition);
     });
     dom.forkChoices.append(card);
   }
+}
+
+function performFullReset() {
+  if (riddleAdvanceTimer) {
+    window.clearTimeout(riddleAdvanceTimer);
+    riddleAdvanceTimer = null;
+  }
+  if (floorTutorialTimer) {
+    window.clearTimeout(floorTutorialTimer);
+    floorTutorialTimer = null;
+  }
+  campfireScene.stop();
+  towerMap.stop();
+  closeTooltip();
+  dismissTutorialBanner();
+
+  codex.resetAllProgress();
+  tutorial.resetAll();
+  engine.loadFloor(0, { fullReset: true });
+  fx.clear();
+  pendingTransition = null;
+  resetReturnState = null;
+
+  updateCodexBadge();
+  const enc = engine.getEncounter();
+  dom.biomeLabel.textContent = enc.biomeName.toUpperCase();
+  dom.floorLabel.textContent = `ЭТАЖ ${enc.floor} / ${FLOOR_ENCOUNTERS.length}`;
+  dom.chkTutorial.checked = tutorial.enabled;
+  showModal('prologue');
 }
 
 function renderForkChoicesOnMap(fork, transition) {
@@ -444,22 +571,31 @@ function renderForkChoicesOnMap(fork, transition) {
 
 function showModal(mode, opts = {}) {
   towerMap.stop();
+  campfireScene.stop();
+  if (riddleAdvanceTimer) {
+    window.clearTimeout(riddleAdvanceTimer);
+    riddleAdvanceTimer = null;
+  }
   isAnimatingMap = false;
   modalMode = mode;
+  modalOpts = opts;
   dom.overlay.classList.remove('hidden');
 
-  dom.prologueArt.classList.toggle('hidden', !['prologue', 'campfire', 'recruit'].includes(mode));
+  dom.prologueArt.classList.toggle('hidden', !['prologue', 'recruit'].includes(mode));
+  dom.campfireWrap.classList.toggle('hidden', mode !== 'campfire');
   dom.mapWrap.classList.toggle('hidden', mode !== 'map');
+  dom.riddleBox.classList.add('hidden');
   dom.forkChoices.classList.toggle(
     'hidden',
-    mode !== 'campfire' && mode !== 'recruit' && !(mode === 'map' && opts.forkId),
+    mode !== 'recruit' && !(mode === 'map' && opts.forkId),
   );
   dom.foundPageCard.classList.add('hidden');
   dom.modalLegend.classList.toggle('hidden', mode !== 'start' && mode !== 'pause');
   dom.tutorialToggleWrap.classList.toggle('hidden', mode !== 'start');
   dom.modalStats.classList.toggle('hidden', !['pause', 'victory', 'defeat'].includes(mode));
-  dom.modalActions.classList.toggle('hidden', mode === 'campfire' || (mode === 'map' && Boolean(opts.forkId)));
+  dom.modalActions.classList.toggle('hidden', mode === 'map' && Boolean(opts.forkId));
   dom.btnSecondary.classList.toggle('hidden', ['victory', 'map', 'recruit'].includes(mode));
+  dom.btnResetAll.classList.add('hidden');
 
   if (mode === 'prologue') {
     prologueSlideIdx = 0;
@@ -504,26 +640,84 @@ function showModal(mode, opts = {}) {
     telegram.setBackButton(null);
   } else if (mode === 'start') {
     const saved = codex.loadActiveRun();
+    const hasResume = Boolean(saved && (saved.floorIndex > 0 || saved.pendingCampfireFloor));
     dom.chkTutorial.checked = tutorial.enabled;
-    dom.modalEyebrow.textContent = `AEGIS v0.7 · 30 ЭТАЖЕЙ`;
+    dom.modalEyebrow.textContent = `AEGIS v0.8 · 30 ЭТАЖЕЙ`;
     dom.modalTitle.textContent = 'ЩИТ ПРОРЫВА';
-    dom.modalDesc.innerHTML = saved && saved.floorIndex > 0
-      ? `Сохранён поход на <b>Этаж ${saved.floorIndex + 1} / ${FLOOR_ENCOUNTERS.length}</b> (отряд: ${1 + (saved.recruitedIds?.length || 0)}). Можешь продолжить или начать заново.`
-      : '30 этажей, 3 биома, первый босс на 10-м этаже в одиночку, привалы каждые 10 этажей и развилки на карте Башни.';
-    dom.btnPrimary.textContent =
-      saved && saved.floorIndex > 0 ? `ПРОДОЛЖИТЬ (ЭТАЖ ${saved.floorIndex + 1})` : 'ВОЙТИ В БАШНЮ';
-    dom.btnSecondary.textContent = saved && saved.floorIndex > 0 ? 'НОВЫЙ ЗАБЕГ С 1 ЭТАЖА' : 'ЧИТАТЬ ПРОЛОГ';
+    if (hasResume && saved.pendingCampfireFloor) {
+      dom.modalDesc.innerHTML = `Сохранён поход: <b>Привал · Этаж ${saved.pendingCampfireFloor}</b> (отряд: ${1 + (saved.recruitedIds?.length || 0)}). Продолжи с привала или начни новый забег.`;
+      dom.btnPrimary.textContent = `ПРОДОЛЖИТЬ (ПРИВАЛ · ЭТАЖ ${saved.pendingCampfireFloor})`;
+      dom.btnSecondary.textContent = 'НОВЫЙ ЗАБЕГ С 1 ЭТАЖА';
+    } else if (hasResume) {
+      dom.modalDesc.innerHTML = `Сохранён поход на <b>Этаж ${saved.floorIndex + 1} / ${FLOOR_ENCOUNTERS.length}</b> (отряд: ${1 + (saved.recruitedIds?.length || 0)}). После смерти отряд откатывается на последний привал.`;
+      dom.btnPrimary.textContent = `ПРОДОЛЖИТЬ (ЭТАЖ ${saved.floorIndex + 1})`;
+      dom.btnSecondary.textContent = 'НОВЫЙ ЗАБЕГ С 1 ЭТАЖА';
+    } else {
+      dom.modalDesc.innerHTML =
+        '30 этажей, 3 биома, привалы у костра с загадками каждые 10 этажей. После смерти игрок откатывается на последний привал.';
+      dom.btnPrimary.textContent = 'ВОЙТИ В БАШНЮ';
+      dom.btnSecondary.textContent = 'ЧИТАТЬ ПРОЛОГ';
+    }
+    dom.btnResetAll.classList.toggle('hidden', !(codex.hasAnyProgress() || !tutorial.enabled));
     telegram.setBackButton(null);
   } else if (mode === 'campfire') {
     pendingTransition = opts;
-    dom.imgPrologue.src = getSumiIconUrl('icon_campfire');
-    dom.prologueDots.classList.add('hidden');
-    dom.modalEyebrow.textContent = `ПРИВАЛ · ЭТАЖ ${opts.floor}`;
-    dom.modalTitle.textContent = 'КОСТЁР НА ЯРУСЕ';
-    dom.modalDesc.innerHTML =
-      `Босс повержен! Отряд отдыхает (<b>+${BALANCE.campfireHealAmount} HP</b>). Выбери новый <b>пассивный навык</b> для героя:`;
-    showFoundPageInModal(opts.lorePageId);
-    renderCampfireChoices(opts.floor, opts);
+    ensurePriorLoreUnlocked(opts.floor);
+    const enc = FLOOR_ENCOUNTERS[Math.max(0, Math.min(FLOOR_ENCOUNTERS.length - 1, opts.floor - 1))];
+    const riddle = getCampfireRiddle(opts.floor);
+    const isSolved = !riddle || engine.isCampfireSolved(opts.floor);
+    const partyCount = 1 + engine.recruitedIds.size;
+
+    dom.biomeLabel.textContent = enc.biomeName.toUpperCase();
+    dom.floorLabel.textContent = `ПРИВАЛ · ЭТАЖ ${opts.floor} / ${FLOOR_ENCOUNTERS.length}`;
+
+    campfireScene.show({
+      floor: opts.floor,
+      biomeId: enc.biomeId,
+      recruitedIds: engine.recruitedIds,
+      riddleSolved: isSolved,
+    });
+
+    if (!isSolved && riddle) {
+      dom.modalEyebrow.textContent = riddle.eyebrow;
+      dom.modalTitle.textContent = riddle.title;
+      dom.modalDesc.innerHTML =
+        partyCount > 1
+          ? 'Герои собираются у костра. <b>Чтобы пройти дальше, обязательно реши загадку печати</b> — ответ скрыт в найденных ранее письменах.'
+          : 'Герой присаживается у костра перевести дух. <b>Чтобы пройти дальше, обязательно реши загадку печати</b> — ответ скрыт в найденных ранее письменах.';
+      dom.riddleBox.classList.remove('hidden');
+      dom.forkChoices.classList.add('hidden');
+      dom.modalActions.classList.add('hidden');
+      renderCampfireRiddle(riddle, opts);
+    } else if (opts.isRespawn) {
+      dom.modalEyebrow.textContent = `ПОСЛЕДНИЙ ПРИВАЛ · ЭТАЖ ${opts.floor}`;
+      dom.modalTitle.textContent = 'ВОЗВРАТ К КОСТРУ';
+      dom.modalDesc.innerHTML =
+        partyCount > 1
+          ? `Отряд откатился к последнему привалу (<b>Этаж ${opts.floor}</b>). У костра полностью восстановлены силы (<b>${engine.hero.hp}/${engine.hero.maxHp} HP</b>).`
+          : `Ты откатился к последнему привалу (<b>Этаж ${opts.floor}</b>). У костра полностью восстановлены силы (<b>${engine.hero.hp}/${engine.hero.maxHp} HP</b>).`;
+      dom.forkChoices.classList.add('hidden');
+      dom.modalActions.classList.remove('hidden');
+      dom.btnPrimary.textContent = `ПРОДОЛЖИТЬ ПОДЪЁМ (ЭТАЖ ${opts.nextFloor})`;
+      dom.btnSecondary.classList.add('hidden');
+    } else if (opts.isFinalCampfire) {
+      dom.modalEyebrow.textContent = `ПРИВАЛ III · ЭТАЖ 30 · ПЕЧАТЬ СНЯТА`;
+      dom.modalTitle.textContent = 'ПУТЬ К НЕБУ ОТКРЫТ';
+      dom.modalDesc.innerHTML =
+        riddle?.solvedText || 'Последняя печать снята — створки верхнего купола открываются!';
+      dom.forkChoices.classList.add('hidden');
+      dom.modalActions.classList.remove('hidden');
+      dom.btnPrimary.textContent = 'ОТКРЫТЬ СТВОРКИ КУПОЛА';
+      dom.btnSecondary.classList.add('hidden');
+    } else {
+      dom.modalEyebrow.textContent = `ПРИВАЛ · ЭТАЖ ${opts.floor} · ПЕЧАТЬ ОТКРЫТА`;
+      dom.modalTitle.textContent = 'КОСТЁР НА ЯРУСЕ';
+      dom.modalDesc.innerHTML =
+        `Печать пройдена! Отряд отдыхает (<b>+${BALANCE.campfireHealAmount} HP</b>), а <b>Этаж ${opts.floor}</b> закреплён как точка привала. Выбери новый <b>пассивный навык</b>:`;
+      dom.forkChoices.classList.remove('hidden');
+      dom.modalActions.classList.add('hidden');
+      renderCampfireChoices(opts.floor, opts);
+    }
     telegram.setBackButton(null);
   } else if (mode === 'map') {
     pendingTransition = opts;
@@ -542,7 +736,7 @@ function showModal(mode, opts = {}) {
     } else {
       dom.modalEyebrow.textContent = `КАРТА БАШНИ · ${nextEnc.biomeName.toUpperCase()}`;
       dom.modalTitle.textContent = `ЭТАЖ ${opts.floor} → ЭТАЖ ${opts.nextFloor}`;
-      dom.modalDesc.innerHTML = `Впереди: <b>${nextEnc.title}</b>${nextEnc.isBoss ? ' (<b>СТРАЖ ПОТОЛКА!</b>)' : ''}. Восстановлено <b>+${BALANCE.floorHealAmount} HP</b>.`;
+      dom.modalDesc.innerHTML = `Впереди: <b>${nextEnc.title}</b>${nextEnc.isBoss ? ' (<b>СТРАЖ ПОТОЛКА!</b>)' : ''}.${opts.isRespawn ? ' Силы полностью восстановлены у костра.' : ` Восстановлено <b>+${BALANCE.floorHealAmount} HP</b>.`}`;
       dom.btnPrimary.textContent = `ПОДНЯТЬСЯ НА ЭТАЖ ${opts.nextFloor}`;
     }
 
@@ -555,33 +749,57 @@ function showModal(mode, opts = {}) {
     });
     telegram.setBackButton(null);
   } else if (mode === 'pause') {
+    const lastCamp = engine.getLastCampfireFloor();
     dom.modalEyebrow.textContent = `ПАУЗА · ЭТАЖ ${engine.getEncounter().floor}/${FLOOR_ENCOUNTERS.length}`;
     dom.modalTitle.textContent = 'ПЕРЕДЫШКА';
-    dom.modalDesc.innerHTML =
-      'Прогресс сохраняется после каждого этажа. Открой Дневник сверху, чтобы увидеть найденные страницы и пассивки Привала.';
+    dom.modalDesc.innerHTML = lastCamp
+      ? `Последний привал: <b>Этаж ${lastCamp}</b> (при смерти отряд вернётся туда). В Дневнике сверху хранятся найденные письмена и пассивки.`
+      : 'Прогресс сохраняется после каждого этажа. Открой Дневник сверху, чтобы увидеть найденные письмена и пассивки.';
     dom.modalStats.innerHTML = buildStatsMarkup(engine.stats);
     dom.btnPrimary.textContent = 'ПРОДОЛЖИТЬ';
     dom.btnSecondary.textContent = 'НОВЫЙ ЗАБЕГ С 1 ЭТАЖА';
+    dom.btnResetAll.classList.remove('hidden');
     telegram.setBackButton(() => closeModalAndResume());
   } else if (mode === 'victory') {
     codex.clearActiveRun();
     dom.modalEyebrow.textContent = '30 ЭТАЖЕЙ БАШНИ ПРОЙДЕНЫ!';
     dom.modalTitle.textContent = 'ПОТОЛОК ПРОРВАН!';
     dom.modalDesc.innerHTML =
-      '<b>Архонт Потолка</b> повержен! Створки верхнего купола открываются — впереди настоящее Небо.';
+      '<b>Архонт Потолка</b> повержен, последняя загадка решена! Створки верхнего купола открываются — впереди настоящее Небо.';
     showFoundPageInModal(opts.lorePageId || 'page_6');
     dom.modalStats.innerHTML = buildStatsMarkup(opts.stats || engine.stats);
     dom.btnPrimary.textContent = 'НОВЫЙ ЗАБЕГ';
+    dom.btnResetAll.classList.remove('hidden');
     telegram.setBackButton(null);
   } else if (mode === 'defeat') {
+    const lastCamp = engine.getLastCampfireFloor();
     dom.modalEyebrow.textContent = `ПОРАЖЕНИЕ · ЭТАЖ ${opts.floor || engine.getEncounter().floor}`;
     dom.modalTitle.textContent = 'ЩИТ ПРОБИТ';
-    dom.modalDesc.innerHTML =
-      'Не пропускай удары, чтобы быстрее заряжать 2-й навык напарников и пассивки Привала!';
+    if (lastCamp !== null) {
+      dom.modalDesc.innerHTML = `Отряд пал и откатился на последний привал — <b>Этаж ${lastCamp}</b>. Передохни у костра и снова штурмуй Башню!`;
+      dom.btnPrimary.textContent = `НА ПРИВАЛ (ЭТАЖ ${lastCamp})`;
+      dom.btnSecondary.classList.remove('hidden');
+      dom.btnSecondary.textContent = 'НОВЫЙ ЗАБЕГ С 1 ЭТАЖА';
+    } else {
+      dom.modalDesc.innerHTML =
+        'Первый привал ещё не достигнут (он открывается на <b>10-м этаже</b>). Восхождение начнётся заново с <b>1-го этажа</b>.';
+      dom.btnPrimary.textContent = 'НАЧАТЬ С 1 ЭТАЖА';
+      dom.btnSecondary.classList.add('hidden');
+    }
     dom.modalStats.innerHTML = buildStatsMarkup(opts.stats || engine.stats);
-    dom.btnPrimary.textContent = 'ПОВТОРИТЬ ЭТАЖ';
-    dom.btnSecondary.textContent = 'НОВЫЙ ЗАБЕГ С 1 ЭТАЖА';
+    dom.btnResetAll.classList.remove('hidden');
     telegram.setBackButton(null);
+  } else if (mode === 'confirm_reset') {
+    dom.modalEyebrow.textContent = 'ПОЛНЫЙ СБРОС ПРОГРЕССА';
+    dom.modalTitle.textContent = 'НАЧАТЬ С ЧИСТОГО ЛИСТА?';
+    dom.modalDesc.innerHTML =
+      'Будут удалены <b>текущий забег</b>, <b>точка привала</b>, все <b>найденные письмена</b> в Дневнике, пролог и статус обучения. Игра откроется как в самый первый раз.';
+    dom.btnPrimary.textContent = 'ДА, СБРОСИТЬ ВСЁ';
+    dom.btnSecondary.classList.remove('hidden');
+    dom.btnSecondary.textContent = 'ОТМЕНА';
+    telegram.setBackButton(() => {
+      if (resetReturnState) showModal(resetReturnState.mode, resetReturnState.opts);
+    });
   }
 
   refreshClockPause();
@@ -589,6 +807,7 @@ function showModal(mode, opts = {}) {
 
 function closeModalAndResume() {
   towerMap.stop();
+  campfireScene.stop();
   modalMode = null;
   dom.overlay.classList.add('hidden');
   refreshClockPause();
@@ -872,7 +1091,16 @@ engine.onEvent((ev) => {
       sfx.playVictory();
       telegram.haptic('success');
       dismissTutorialBanner();
-      codex.saveActiveRun(engine.exportRunState(ev.nextFloorIndex));
+      if (ev.lorePageId) {
+        codex.unlockPage(ev.lorePageId);
+        updateCodexBadge();
+      }
+      codex.saveActiveRun(
+        engine.exportRunState(ev.nextFloorIndex, {
+          pendingCampfireFloor: ev.isCampfireAfter ? ev.floor : null,
+          isCampfireRespawn: false,
+        }),
+      );
       window.setTimeout(() => {
         if (ev.isCampfireAfter) {
           showModal('campfire', ev);
@@ -886,13 +1114,46 @@ engine.onEvent((ev) => {
       sfx.playVictory();
       telegram.haptic('success');
       dismissTutorialBanner();
-      window.setTimeout(() => showModal('victory', ev), 520);
+      window.setTimeout(
+        () =>
+          showModal('campfire', {
+            floor: ev.floor || 30,
+            nextFloorIndex: FLOOR_ENCOUNTERS.length - 1,
+            nextFloor: FLOOR_ENCOUNTERS.length,
+            lorePageId: ev.lorePageId,
+            stats: ev.stats,
+            isFinalCampfire: true,
+          }),
+        520,
+      );
       break;
 
     case 'DEFEAT':
       sfx.playDefeat();
       telegram.haptic('error');
       dismissTutorialBanner();
+      if (engine.lastCampfireCheckpoint) {
+        const cp = engine.lastCampfireCheckpoint;
+        const maxHp = BALANCE.maxHp + (cp.runModifiers?.bonusMaxHp || 0);
+        codex.saveActiveRun({
+          seed: engine.seed,
+          floorIndex: cp.nextFloorIndex,
+          hp: maxHp,
+          maxHp,
+          spiral: 0,
+          recruitedIds: [...cp.recruitedIds],
+          ownedPassives: [...cp.ownedPassives],
+          solvedCampfires: [...cp.solvedCampfires],
+          lastCampfireCheckpoint: cp,
+          pendingCampfireFloor: cp.campfireFloor,
+          isCampfireRespawn: true,
+          runModifiers: { ...cp.runModifiers },
+          branchHistory: { ...cp.branchHistory },
+          stats: { ...cp.stats },
+        });
+      } else {
+        codex.clearActiveRun();
+      }
       window.setTimeout(() => showModal('defeat', ev), 450);
       break;
   }
@@ -1118,6 +1379,19 @@ function bindEvents() {
     if (e.target === dom.tooltipOverlay) closeTooltip();
   });
 
+  dom.btnRiddleCodex.addEventListener('click', () => {
+    sfx.unlock();
+    sfx.playUiClick();
+    openCodexJournal();
+  });
+
+  dom.btnResetAll.addEventListener('click', () => {
+    sfx.unlock();
+    sfx.playUiClick();
+    resetReturnState = { mode: modalMode, opts: modalOpts };
+    showModal('confirm_reset');
+  });
+
   dom.btnPrimary.addEventListener('click', () => {
     sfx.unlock();
     sfx.playUiClick();
@@ -1132,12 +1406,34 @@ function bindEvents() {
     } else if (modalMode === 'start') {
       tutorial.setEnabled(dom.chkTutorial.checked);
       const saved = codex.loadActiveRun();
-      closeModalAndResume();
-      if (saved && saved.floorIndex > 0) {
+      if (saved && (saved.floorIndex > 0 || saved.pendingCampfireFloor)) {
         engine.importRunState(saved);
-        engine.startCombat();
+        if (saved.pendingCampfireFloor) {
+          showModal('campfire', {
+            floor: saved.pendingCampfireFloor,
+            nextFloorIndex: saved.floorIndex,
+            nextFloor: FLOOR_ENCOUNTERS[saved.floorIndex]?.floor || saved.floorIndex + 1,
+            isRespawn: Boolean(saved.isCampfireRespawn),
+          });
+        } else {
+          closeModalAndResume();
+          engine.startCombat();
+        }
       } else {
+        closeModalAndResume();
         engine.startCombat();
+      }
+    } else if (modalMode === 'campfire' && pendingTransition) {
+      const tr = pendingTransition;
+      if (tr.isFinalCampfire) {
+        showModal('victory', tr);
+      } else if (tr.isRespawn) {
+        codex.saveActiveRun(engine.exportRunState(tr.nextFloorIndex));
+        showModal('map', tr);
+      } else {
+        engine.saveCampfireCheckpoint(tr.floor, tr.nextFloorIndex);
+        codex.saveActiveRun(engine.exportRunState(tr.nextFloorIndex));
+        showModal('map', tr);
       }
     } else if (modalMode === 'map' && pendingTransition && !isAnimatingMap) {
       isAnimatingMap = true;
@@ -1150,7 +1446,10 @@ function bindEvents() {
         onAnimationComplete: () => {
           isAnimatingMap = false;
           closeModalAndResume();
-          engine.loadFloor(tr.nextFloorIndex, { fullReset: false });
+          engine.loadFloor(tr.nextFloorIndex, {
+            fullReset: false,
+            skipHeal: Boolean(tr.isRespawn),
+          });
           codex.saveActiveRun(engine.exportRunState(tr.nextFloorIndex));
           engine.startCombat();
         },
@@ -1165,11 +1464,27 @@ function bindEvents() {
       closeModalAndResume();
       engine.restartRun();
     } else if (modalMode === 'defeat') {
-      closeModalAndResume();
-      const idx = engine.floorIndex;
-      engine.loadFloor(idx, { fullReset: idx === 0, difficulty: engine.currentDifficulty });
-      engine.hero.hp = engine.hero.maxHp;
-      engine.startCombat();
+      const res = engine.restoreLastCampfireCheckpoint();
+      if (res.restoredToCampfire) {
+        codex.saveActiveRun(
+          engine.exportRunState(res.nextFloorIndex, {
+            pendingCampfireFloor: res.campfireFloor,
+            isCampfireRespawn: true,
+          }),
+        );
+        showModal('campfire', {
+          floor: res.campfireFloor,
+          nextFloorIndex: res.nextFloorIndex,
+          nextFloor: res.nextFloor,
+          isRespawn: true,
+        });
+      } else {
+        codex.clearActiveRun();
+        closeModalAndResume();
+        engine.restartRun();
+      }
+    } else if (modalMode === 'confirm_reset') {
+      performFullReset();
     }
   });
 
@@ -1179,9 +1494,17 @@ function bindEvents() {
     if (modalMode === 'prologue') {
       codex.markPrologueSeen();
       showModal('start');
+    } else if (modalMode === 'confirm_reset') {
+      if (resetReturnState) {
+        const prev = resetReturnState;
+        resetReturnState = null;
+        showModal(prev.mode, prev.opts);
+      } else {
+        showModal('start');
+      }
     } else if (modalMode === 'start') {
       const saved = codex.loadActiveRun();
-      if (saved && saved.floorIndex > 0) {
+      if (saved && (saved.floorIndex > 0 || saved.pendingCampfireFloor)) {
         codex.clearActiveRun();
         closeModalAndResume();
         engine.restartRun();
@@ -1205,7 +1528,12 @@ function bindEvents() {
     }
     if (e.code === 'Space') {
       e.preventDefault();
-      if (modalMode && modalMode !== 'campfire' && !(modalMode === 'map' && pendingTransition?.forkId)) {
+      if (
+        modalMode &&
+        modalMode !== 'confirm_reset' &&
+        !dom.modalActions.classList.contains('hidden') &&
+        !(modalMode === 'map' && pendingTransition?.forkId)
+      ) {
         dom.btnPrimary.click();
       } else if (!modalMode) {
         handleBlockTrigger();
@@ -1220,8 +1548,15 @@ function bindEvents() {
       e.preventDefault();
       engine.cycleTarget();
     } else if (e.code === 'Escape') {
-      if (modalMode === 'pause') closeModalAndResume();
-      else if (engine.status === 'fighting' && !modalMode) showModal('pause');
+      if (modalMode === 'confirm_reset' && resetReturnState) {
+        const prev = resetReturnState;
+        resetReturnState = null;
+        showModal(prev.mode, prev.opts);
+      } else if (modalMode === 'pause') {
+        closeModalAndResume();
+      } else if (engine.status === 'fighting' && !modalMode) {
+        showModal('pause');
+      }
     }
   });
 

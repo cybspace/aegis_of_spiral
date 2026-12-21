@@ -98,4 +98,24 @@ export class CodexStore {
       // ignore
     }
   }
+
+  hasAnyProgress() {
+    return (
+      this.prologueSeen ||
+      this.unlocked.size > 0 ||
+      Boolean(this.loadActiveRun())
+    );
+  }
+
+  resetAllProgress() {
+    this.unlocked.clear();
+    this.prologueSeen = false;
+    try {
+      localStorage.removeItem(CODEX_KEY);
+      localStorage.removeItem(PROLOGUE_KEY);
+      localStorage.removeItem(ACTIVE_RUN_KEY);
+    } catch {
+      // ignore
+    }
+  }
 }

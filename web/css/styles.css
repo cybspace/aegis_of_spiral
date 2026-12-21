@@ -819,7 +819,7 @@ body {
   padding: 14px;
 }
 
-.tooltip-overlay { z-index: 45; }
+.tooltip-overlay { z-index: 60; }
 .overlay { z-index: 50; }
 
 .px-modal-card {
@@ -834,6 +834,141 @@ body {
     inset 0 0 0 3px var(--panel),
     inset 0 0 0 4px rgba(212, 175, 55, 0.28),
     0 14px 36px rgba(0, 0, 0, 0.75);
+}
+
+/* Animated Sumi-e Campfire Scene Window */
+.campfire-wrap {
+  width: 100%;
+  height: 196px;
+  margin-bottom: 11px;
+  background: #12100e;
+  border: 2px solid var(--border-gold);
+  box-shadow:
+    inset 0 0 18px rgba(0, 0, 0, 0.55),
+    0 4px 16px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+#campfire-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Mandatory Campfire Seal Riddle Panel */
+.riddle-box {
+  padding: 11px 12px;
+  margin-bottom: 12px;
+  background: linear-gradient(180deg, #1f1914 0%, #14100d 100%);
+  border: 1.5px solid var(--border-gold);
+  box-shadow: inset 0 0 0 1px rgba(250, 204, 21, 0.14);
+}
+
+.riddle-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.riddle-tag {
+  padding: 2px 7px;
+  background: var(--vermilion-dark);
+  border: 1px solid var(--gold-leaf);
+  color: #fef3c7;
+  font-family: var(--serif-font);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.riddle-codex-btn {
+  padding: 4px 9px;
+  background: var(--paper);
+  border: 1.5px solid var(--border-gold);
+  color: #1c1917;
+  font-family: var(--serif-font);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  transition: transform 0.08s ease, filter 0.12s ease;
+}
+
+.riddle-codex-btn:active {
+  transform: scale(0.97);
+}
+
+.riddle-question {
+  margin: 0 0 10px;
+  font-family: var(--serif-font);
+  font-size: 12.5px;
+  line-height: 1.48;
+  color: var(--paper);
+}
+
+.riddle-options {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 7px;
+}
+
+.riddle-option-btn {
+  width: 100%;
+  padding: 9px 11px;
+  background: var(--panel-hi);
+  border: 1.5px solid var(--border-subtle);
+  color: var(--paper);
+  font-family: var(--serif-font);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease, transform 0.08s ease;
+}
+
+.riddle-option-btn:hover:not(:disabled) {
+  border-color: var(--gold-leaf);
+}
+
+.riddle-option-btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.riddle-option-btn.wrong {
+  border-color: var(--vermilion-hi);
+  background: #3d1214;
+  color: #fecaca;
+  animation: riddleShake 0.28s ease;
+}
+
+.riddle-option-btn.correct {
+  border-color: var(--gold);
+  background: linear-gradient(90deg, rgba(21, 128, 61, 0.45) 0%, rgba(161, 98, 7, 0.35) 100%);
+  color: #fef08a;
+}
+
+.riddle-feedback {
+  margin: 9px 0 0;
+  padding: 7px 9px;
+  background: rgba(127, 20, 20, 0.32);
+  border: 1px solid rgba(220, 38, 38, 0.55);
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: #fecaca;
+}
+
+.riddle-feedback.success {
+  background: rgba(21, 128, 61, 0.28);
+  border-color: var(--gold-leaf);
+  color: #fef08a;
+}
+
+@keyframes riddleShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  75% { transform: translateX(5px); }
 }
 
 /* Animated Sumi-e Tower Scroll Map Window */
@@ -1267,6 +1402,18 @@ body {
   background: var(--panel-hi);
   border: 1.5px solid var(--border-subtle);
   color: var(--paper);
+}
+
+.danger-btn {
+  background: rgba(127, 20, 20, 0.22);
+  border: 1px solid rgba(220, 38, 38, 0.55);
+  color: #fca5a5;
+  font-size: 11.5px;
+  padding: 8px 12px;
+}
+
+.danger-btn:active {
+  background: rgba(185, 28, 28, 0.4);
 }
 
 .px-btn:active {

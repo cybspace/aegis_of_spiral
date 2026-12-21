@@ -151,11 +151,15 @@
           <div class="prologue-dots" id="prologue-dots"></div>
         </div>
 
+        <div class="campfire-wrap hidden" id="campfire-wrap">
+          <canvas id="campfire-canvas"></canvas>
+        </div>
+
         <div class="map-wrap hidden" id="map-wrap">
           <canvas id="map-canvas"></canvas>
         </div>
 
-        <div class="modal-eyebrow" id="modal-eyebrow">AEGIS v0.7</div>
+        <div class="modal-eyebrow" id="modal-eyebrow">AEGIS v0.8</div>
         <h1 class="modal-title" id="modal-title">ЩИТ ПРОРЫВА</h1>
         <p class="modal-desc" id="modal-desc"></p>
 
@@ -166,6 +170,17 @@
             <strong id="found-page-title">ОБРЫВОК О НЕБЕ</strong>
           </div>
           <p class="parchment-text" id="found-page-text"></p>
+        </div>
+
+        <!-- Mandatory Campfire Seal Riddle (answer hidden in previously found inscriptions!) -->
+        <div class="riddle-box hidden" id="riddle-box">
+          <div class="riddle-head">
+            <span class="riddle-tag">ЗАГАДКА ПЕЧАТИ</span>
+            <button id="btn-riddle-codex" class="riddle-codex-btn" type="button">ОТКРЫТЬ ПИСЬМЕНА</button>
+          </div>
+          <p class="riddle-question" id="riddle-question"></p>
+          <div class="riddle-options" id="riddle-options"></div>
+          <p class="riddle-feedback hidden" id="riddle-feedback"></p>
         </div>
 
         <!-- Branching Fork Choices / Campfire Passives / Recruit Skill Card -->
@@ -187,6 +202,7 @@
         <div class="modal-actions" id="modal-actions">
           <button id="btn-primary" class="px-btn primary-btn" type="button">ВОЙТИ В БАШНЮ</button>
           <button id="btn-secondary" class="px-btn secondary-btn hidden" type="button">ПРОЛОГ</button>
+          <button id="btn-reset-all" class="px-btn danger-btn hidden" type="button">СБРОСИТЬ ВЕСЬ ПРОГРЕСС</button>
         </div>
       </div>
     </div>
