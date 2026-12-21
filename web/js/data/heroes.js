@@ -1,49 +1,23 @@
 /**
- * Companion Roster, Active Skills (2 per hero), Passives, and Synergy Definitions.
- * Follows GDD rule: stationary isometric JRPG formation + 1-2 active skills + passive per hero.
+ * Companion Roster with Evolving Single-Slot Skills (Tier 1 Basic -> Charge -> Tier 2 Evolved)
+ * + Passives. Pure pixel-art pictograms (zero text labels on skill buttons!).
  */
 
 export const HERO_FORMATION = Object.freeze({
-  shieldbearer: { gx: 1.45, gy: 2.35 },
-  kira: { gx: 0.55, gy: 1.55 },
+  shieldbearer: { gx: 1.5, gy: 2.35 },
+  kira: { gx: 0.55, gy: 1.5 },
   elias: { gx: 0.45, gy: 2.55 },
-  ren: { gx: 0.95, gy: 3.35 },
+  ren: { gx: 0.95, gy: 3.45 },
 });
 
-/**
- * @typedef {Object} SkillDef
- * @property {string} id
- * @property {string} heroId
- * @property {string} name
- * @property {string} shortName
- * @property {string} icon
- * @property {string} keyHint
- * @property {number} cooldownMs
- * @property {string} summary
- * @property {string} [unisonWith]
- */
-
-/**
- * @typedef {Object} CompanionDef
- * @property {string} id
- * @property {string} name
- * @property {string} role
- * @property {string} accent
- * @property {number} unlockFloor
- * @property {string} spriteIdle
- * @property {string} spriteCast
- * @property {{ gx: number, gy: number }} pos
- * @property {{ id: string, name: string, icon: string, summary: string }} passive
- * @property {SkillDef[]} skills
- */
-
-/** @type {CompanionDef[]} */
+/** @type {any[]} */
 export const COMPANIONS = [
   {
     id: 'kira',
     name: 'Кира',
     role: 'Спиральный механик',
     accent: '#fb923c',
+    keyHint: '1',
     unlockFloor: 2,
     spriteIdle: 'kira_idle',
     spriteCast: 'kira_cast',
@@ -51,38 +25,28 @@ export const COMPANIONS = [
     passive: {
       id: 'core_overheat',
       name: 'Перегрев ядра',
-      icon: '⚡',
-      summary: 'Каждый 3-й скилл отряда наносит +45% урона, но уходит в КД на 20% дольше.',
+      summary: 'Каждый 3-й навык отряда наносит +45% урона.',
     },
-    skills: [
-      {
-        id: 'spiral_mine',
-        heroId: 'kira',
-        name: 'Спиральный заряд',
-        shortName: 'Мина',
-        icon: '💣',
-        keyHint: '1',
-        cooldownMs: 7000,
-        summary: 'Вешает мину на цель (взрыв через 3с). Идеальный блок мгновенно детонирует её по всем + оглушение!',
-      },
-      {
-        id: 'harpoon_drill',
-        heroId: 'kira',
-        name: 'Гарпун-бур',
-        shortName: 'Гарпун',
-        icon: '🔩',
-        keyHint: '2',
-        cooldownMs: 11000,
-        summary: 'Урон + пробитие брони (-40% на 6с). Через Призму бьёт всех врагов! Unison с Жатвой.',
-        unisonWith: 'harvest',
-      },
-    ],
+    basicSkill: {
+      id: 'harpoon_shot',
+      name: 'Гарпун-выстрел (Базовый)',
+      iconKey: 'icon_harpoon',
+      cooldownMs: 4500,
+      summary: 'Быстрый выстрел: пробивает броню (-40% на 5с) и копит +30% заряда. Через Призму бьёт всех!',
+    },
+    evolvedSkill: {
+      id: 'spiral_mine',
+      name: 'Спиральная мина (100% заряда)',
+      iconKey: 'icon_mine',
+      summary: 'Вешает мину на цель. Идеальный блок мгновенно детонирует её по ВСЕМ врагам с оглушением!',
+    },
   },
   {
     id: 'ren',
     name: 'Рен',
     role: 'Зверолюд-ассасин',
     accent: '#f87171',
+    keyHint: '2',
     unlockFloor: 3,
     spriteIdle: 'ren_idle',
     spriteCast: 'ren_cast',
@@ -90,39 +54,28 @@ export const COMPANIONS = [
     passive: {
       id: 'ragged_rhythm',
       name: 'Рваный ритм',
-      icon: '🩸',
-      summary: 'Каждый Идеальный блок Щитоносца вызывает бонусный выпад Рена (+1 стак Кровотечения).',
+      summary: 'Каждый Идеальный блок вызывает бонусный выпад Рена (+1 стак Кровотечения).',
     },
-    skills: [
-      {
-        id: 'shadow_step',
-        heroId: 'ren',
-        name: 'Теневой шаг',
-        shortName: 'Шаг',
-        icon: '🗡',
-        keyHint: '3',
-        cooldownMs: 8000,
-        summary: 'Сбивает КРАСНЫЙ каст + 2 Кровотечения. Unison с Блоком (0.5с) → Трамплин ×2 крит!',
-        unisonWith: 'block',
-      },
-      {
-        id: 'harvest',
-        heroId: 'ren',
-        name: 'Жатва',
-        shortName: 'Жатва',
-        icon: '☠',
-        keyHint: '4',
-        cooldownMs: 14000,
-        summary: 'Взрывает все дебаффы цели (экспоненциальный урон за стаки). Unison с Гарпуном!',
-        unisonWith: 'harpoon_drill',
-      },
-    ],
+    basicSkill: {
+      id: 'bleed_slash',
+      name: 'Рваный выпад (Базовый)',
+      iconKey: 'icon_slash',
+      cooldownMs: 4000,
+      summary: 'Быстрый порез: накладывает +2 стака Кровотечения и копит +30% заряда.',
+    },
+    evolvedSkill: {
+      id: 'shadow_step',
+      name: 'Теневой шаг (100% заряда)',
+      iconKey: 'icon_shadow_step',
+      summary: 'Сбивает КРАСНЫЙ каст и взрывает все стаки дебаффов! После Идеального блока (0.5с) → UNISON ×1.8 и возврат 50% заряда!',
+    },
   },
   {
     id: 'elias',
     name: 'Элиас',
     role: 'Маг Иштар',
     accent: '#38bdf8',
+    keyHint: '3',
     unlockFloor: 4,
     spriteIdle: 'elias_idle',
     spriteCast: 'elias_cast',
@@ -130,36 +83,22 @@ export const COMPANIONS = [
     passive: {
       id: 'ishtar_light',
       name: 'Свет Иштар',
-      icon: '✦',
-      summary: 'Каждые 3 Идеальных блока (или при Unison) восстанавливает +10 HP Бастиона и снимает оглушение с союзника.',
+      summary: 'Каждые 3 Идеальных блока (или Unison) лечат +10 HP Бастиона и снимают оглушение с союзника.',
     },
-    skills: [
-      {
-        id: 'crystal_prism',
-        heroId: 'elias',
-        name: 'Кристальная призма',
-        shortName: 'Призма',
-        icon: '💎',
-        keyHint: '5',
-        cooldownMs: 10000,
-        summary: 'Ставит призму на 6с: Гарпун-бур и отражённые фиолетовые лучи расщепляются по ВСЕМ врагам!',
-      },
-      {
-        id: 'frost_chains',
-        heroId: 'elias',
-        name: 'Ледяные оковы',
-        shortName: 'Лёд',
-        icon: '❄',
-        keyHint: '6',
-        cooldownMs: 13000,
-        summary: 'Замедляет врагов и их телеграфы на 40% на 5с — упрощает серии ×2/×3 и вешает дебафф для Жатвы.',
-      },
-    ],
+    basicSkill: {
+      id: 'crystal_prism',
+      name: 'Кристальная призма (Базовый)',
+      iconKey: 'icon_prism',
+      cooldownMs: 5000,
+      summary: 'Ставит Призму на 6с: Гарпун Киры и отражённые фиолетовые лучи бьют ВСЕХ врагов (+30% заряда).',
+    },
+    evolvedSkill: {
+      id: 'frost_chains',
+      name: 'Ледяные оковы (100% заряда)',
+      iconKey: 'icon_frost',
+      summary: 'Замедляет врагов и их телеграфы на 40% на 5.5с (спасает от серии ×3) и лечит +10 HP!',
+    },
   },
 ];
 
 export const COMPANION_BY_ID = Object.fromEntries(COMPANIONS.map((c) => [c.id, c]));
-
-export const SKILL_BY_ID = Object.fromEntries(
-  COMPANIONS.flatMap((c) => c.skills.map((s) => [s.id, s])),
-);

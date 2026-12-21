@@ -6,7 +6,7 @@
  * - Strict bypass for non-GET and cross-origin requests (GAS / telegram.org).
  */
 
-const CACHE_NAME = 'aegis-spiral-v2';
+const CACHE_NAME = 'aegis-spiral-v3';
 const NETWORK_TIMEOUT_MS = 2500;
 
 const PRECACHE_ASSETS = [

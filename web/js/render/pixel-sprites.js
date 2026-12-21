@@ -1,219 +1,494 @@
 /**
- * Crisp 16-bit JRPG Pixel-Art Sprite Compiler & Cache.
- * Converts compact character-grid pixel maps into offscreen canvases
- * rendered with nearest-neighbor (imageSmoothingEnabled = false).
- * Zero external PNG fetch latency; supports palette swaps & animation frames.
+ * Rich 16-bit/32-bit JRPG Pixel-Art Sprite & Icon Bank.
+ * - 24x24 detailed heroes & enemies (32x32 boss) with crisp outlines & shading.
+ * - 16x16 pixel-art skill pictograms & UI icons (zero system emojis!).
+ * - Pixel props (pine trees, boulders, Crystal Prism, Spiral Mine).
+ * - Nearest-neighbor rendering (imageSmoothingEnabled = false) + DataURL export for pixel HUD.
  */
 
 /** @type {Record<string, string>} */
 export const PALETTE = {
   '.': '',          // transparent
-  'k': '#090c14',   // deep pixel outline
-  'w': '#f8fafc',   // pure white highlight
-  's': '#cbd5e1',   // light steel
+  'k': '#0b0e14',   // deep pixel outline
+  'w': '#f8fafc',   // crisp white highlight
+  's': '#cbd5e1',   // bright steel
+  'S': '#94a3b8',   // mid-light steel
   'm': '#64748b',   // mid steel
   'd': '#334155',   // dark steel / armor
   'n': '#1e293b',   // navy shadow
   'b': '#38bdf8',   // spiral cyan
   'B': '#0284c7',   // deep cyan
-  'y': '#fef08a',   // bright gold / flash
+  'u': '#1d4ed8',   // royal cape blue
+  'U': '#1e3a8a',   // dark cape blue
+  'y': '#fef08a',   // bright gold flash
   'g': '#facc15',   // gold
   'o': '#f59e0b',   // amber / brass
-  'O': '#b45309',   // dark bronze
-  'r': '#ef4444',   // crimson / danger
+  'O': '#b45309',   // bronze
+  'r': '#ef4444',   // crimson
   'R': '#991b1b',   // dark crimson
-  'p': '#c084fc',   // light purple / arcane
-  'P': '#7e22ce',   // deep purple
-  'e': '#4ade80',   // bright slime green
-  'E': '#15803d',   // dark green
-  'f': '#fde68a',   // warm skin / visor
-  'c': '#fb923c',   // copper / orange hair
-  't': '#78350f',   // brown earth / fur
-  'T': '#451a03',   // dark brown
-  'i': '#a5f3fc',   // ice crystal
+  'p': '#c084fc',   // arcane lavender
+  'P': '#7e22ce',   // deep arcane purple
+  'e': '#4ade80',   // bright emerald
+  'E': '#16a34a',   // mid green
+  'G': '#14532d',   // deep pine green
+  'L': '#86efac',   // sunlit grass highlight
+  'f': '#fde68a',   // warm skin light
+  'F': '#f5cba7',   // skin shade
+  'c': '#fb923c',   // copper hair / fur light
+  'C': '#c2410c',   // copper dark
+  't': '#92400e',   // leather / fur brown
+  'T': '#451a03',   // dark earth / wood
+  'i': '#a5f3fc',   // frost / ice bright
+  'I': '#06b6d4',   // ice mid
 };
 
 /**
- * Raw 16x16 and 20x20 pixel art grids.
- * Heroes face top-right (toward enemies); enemies face bottom-left (toward heroes).
+ * Helper to pad every row to equal width and trim empty bottom rows
+ * so sprites stand flush on their isometric ground shadow.
+ * @param {string[]} rows
+ * @param {boolean} [keepHeight]
  */
+function normalizeGrid(rows, keepHeight = false) {
+  let trimmed = rows.slice();
+  if (!keepHeight) {
+    while (trimmed.length > 1 && /^\.+$/.test(trimmed[trimmed.length - 1])) {
+      trimmed.pop();
+    }
+  }
+  const w = Math.max(...trimmed.map((r) => r.length));
+  return trimmed.map((r) => r.padEnd(w, '.'));
+}
+
 const SPRITE_GRIDS = {
-  hero_idle: [
-    '....kkkk........',
-    '...kddddk.......',
-    '..kdssbbdk..kk..',
-    '..kdddddk..kbgk.',
-    '...kkkkk..kbsbgk',
-    '..kBBddkk.kbybgk',
-    '.kBBddddk.kbgbgk',
-    '.kBBddsskkkbsbgk',
-    '.kBBddssdkkbbbgk',
-    '..kBdddddkkbgbgk',
-    '..kBdnnddkkbbgk.',
-    '...kdkkdk..kggk.',
-    '...kdkkdk...kk..',
-    '..kddkkddk......',
-    '..kkkkkkkk......',
-    '................',
-  ],
-  hero_guard: [
-    '.....kkkk.......',
-    '....kddddk...kk.',
-    '...kdssbbdk.kbgk',
-    '...kdddddk.kbsbg',
-    '....kkkkk..kbybg',
-    '...kBBddkk.kbgbg',
-    '..kBBddddkkkbsbg',
-    '..kBBddssdkkbbbg',
-    '..kBBddssdkkbgbg',
-    '...kBdddddkkbbgk',
-    '...kBdnnddk.kggk',
-    '....kdkkdk...kk.',
-    '...kddkkddk.....',
-    '...kkkkkkkk.....',
-    '................',
-    '................',
-  ],
-  hero_overdrive: [
-    '....kkkk........',
-    '...kggggk.......',
-    '..kgyywwgk..kk..',
-    '..kgggggk..kgyk.',
-    '...kkkkk..kgywgk',
-    '..kOOggkk.kgywgk',
-    '.kOOggggk.kgybgk',
-    '.kOOggyykkkgywgk',
-    '.kOOggyygkkgybgk',
-    '..kOgggggkkgwgk.',
-    '..kOgnnggk.kgyk.',
-    '...kgkkgk...kk..',
-    '...kgkkgk.......',
-    '..kggkkggk......',
-    '..kkkkkkkk......',
-    '................',
-  ],
+  // =========================================================================
+  // 24x24 DETAILED HEROES (facing right-up toward enemies)
+  // =========================================================================
+  hero_idle: normalizeGrid([
+    '.......kkkkkk...........',
+    '......kssddssk..........',
+    '.....kdssddssdk.........',
+    '.....kdskbbksdk...kkk...',
+    '.....kddbbbbddk..koggk..',
+    '......kddddddk..kobsbgk.',
+    '....kkkUddddkk.kobsybgk.',
+    '...kUUUuuddddk.kobyybgk.',
+    '..kUUuuddssddkkkobsybgk.',
+    '..kUUuuddssdddkkobsbbgk.',
+    '.kUUuuudddddsskkobbbbgk.',
+    '.kUUuuddnnddsskkobsbbgk.',
+    '..kUUuddnnddddkkobbybgk.',
+    '..kUUudddddnnkk.kobbogk.',
+    '...kUUkddddddk..kobogk..',
+    '...kUk.kddkddk...kggk...',
+    '.......kddkddk....kk....',
+    '......kdddkdddk.........',
+    '......kssdkssdk.........',
+    '......kdddkdddk.........',
+    '.....kddddkddddk........',
+    '.....kkkkkkkkkkk........',
+    '........................',
+    '........................',
+  ]),
 
-  // Kira — Spiral Mechanic (copper hair, goggles, huge steam wrench)
-  kira_idle: [
-    '....kkkk........',
-    '...kcccck...kkk.',
-    '..kccggcck.ksssk',
-    '..kccffcck.ksmk.',
-    '...kffffk..ksk..',
-    '...kkoook.ksk...',
-    '..kOooooOksk....',
-    '..kOoddoOsk.....',
-    '..kOooooOk......',
-    '...koooook......',
-    '...kddddk.......',
-    '...kdkkdk.......',
-    '..kddkkddk......',
-    '..kkkkkkkk......',
-    '................',
-    '................',
-  ],
-  kira_cast: [
-    '....kkkk....kkk.',
-    '...kcccck..ksssk',
-    '..kccggcck.kgygk',
-    '..kccffcck..ksk.',
-    '...kffffk..ksk..',
-    '...kkoook.ksk...',
-    '..kOooooOksk....',
-    '..kOoddoOkk.....',
-    '..kOooooOk......',
-    '...koooook......',
-    '...kddddk.......',
-    '...kdkkdk.......',
-    '..kddkkddk......',
-    '..kkkkkkkk......',
-    '................',
-    '................',
-  ],
+  hero_guard: normalizeGrid([
+    '........kkkkkk..........',
+    '.......kssddssk....kkk..',
+    '......kdssddssdk..koggk.',
+    '......kdskbbksdk.kobsbgk',
+    '......kddbbbbddk.kobsybg',
+    '.......kddddddk..kobyybg',
+    '.....kkkUddddkk..kobsybg',
+    '....kUUUuuddddkkkobsbbgk',
+    '...kUUuuddssdddkkobbbbgk',
+    '..kUUuuuddddssdkkobsbbgk',
+    '..kUUuuddnndssdkkobbybgk',
+    '...kUUuddnnddddk.kobbogk',
+    '...kUUudddddnnk..kobogk.',
+    '....kUk.kddkddk...kggk..',
+    '........kddkddk....kk...',
+    '.......kdddkdddk........',
+    '.......kssdkssdk........',
+    '......kddddkddddk.......',
+    '......kkkkkkkkkkk.......',
+    '........................',
+    '........................',
+    '........................',
+    '........................',
+    '........................',
+  ]),
 
-  // Elias — Ishtar Mage (hooded azure/gold robes, crystal staff)
-  elias_idle: [
-    '....kkkk....kk..',
-    '...kBBBBk..kiik.',
-    '..kBBggBBk.kibik',
-    '..kBffffBk..kik.',
-    '...kffffk...kOk.',
-    '..kBBggBBk..kOk.',
-    '..kBbbbbBk..kOk.',
-    '.kBBbggbBBkkOk..',
-    '.kBBbbbbBBkkOk..',
-    '.kBBbggbBBk.kOk.',
-    '..kBbbbbBk..kOk.',
-    '..kBBggBBk..kOk.',
-    '..kBBBBBBk...kk.',
-    '..kkkkkkkk......',
-    '................',
-    '................',
-  ],
-  elias_cast: [
-    '....kkkk...kkkk.',
-    '...kBBBBk.kiwwik',
-    '..kBBggBBkkibwik',
-    '..kBffffBk.kiik.',
-    '...kffffk...kOk.',
-    '..kBBggBBk..kOk.',
-    '..kBbbbbBkkkOk..',
-    '.kBBbggbBBkkOk..',
-    '.kBBbbbbBBk.kOk.',
-    '.kBBbggbBBk.kOk.',
-    '..kBbbbbBk..kOk.',
-    '..kBBggBBk..kOk.',
-    '..kBBBBBBk...kk.',
-    '..kkkkkkkk......',
-    '................',
-    '................',
-  ],
+  hero_overdrive: normalizeGrid([
+    '.......kkkkkk...........',
+    '......kyyggyyk..........',
+    '.....kgyyggyygk.........',
+    '.....kgykwwkygk...kkk...',
+    '.....kggwwwwggk..kgyyk..',
+    '......kggggggk..kgywygk.',
+    '....kkkOggggkk.kgywwygk.',
+    '...kOOOooggggk.kgywbygk.',
+    '..kOOooggyyggkkkgwwbygk.',
+    '..kOOooggyygggkkgywbygk.',
+    '.kOOooogggggyykkgywwygk.',
+    '.kOOooggOOggyykkgybbygk.',
+    '..kOOoggOOggggkkgywyygk.',
+    '..kOOogggggOOk..kgyyygk.',
+    '...kOOkggggggk..kgyggk..',
+    '...kOk.kggkggk...kgyk...',
+    '.......kggkggk....kk....',
+    '......kgggkgggk.........',
+    '......kyygkyygk.........',
+    '......kgggkgggk.........',
+    '.....kggggkggggk........',
+    '.....kkkkkkkkkkk........',
+    '........................',
+    '........................',
+  ]),
 
-  // Ren — Beastman Assassin (wolf ears, crimson scarf, dual daggers)
-  ren_idle: [
-    '..kk....kk......',
-    '..ktk..ktk......',
-    '..kttkkttk......',
-    '..kttttttk..kk..',
-    '..ktgttgtk.kssk.',
-    '...kttttk..ksk..',
-    '..krrrrrrkksk...',
-    '.krrddddrrkk....',
-    '.krddddddk......',
-    '..kddrrddk.kkk..',
-    '..kddddddkkssk..',
-    '...kdkkdk..kk...',
-    '...kdkkdk.......',
-    '..kddkkddk......',
-    '..kkkkkkkk......',
-    '................',
-  ],
-  ren_cast: [
-    '...kk....kk..kk.',
-    '...ktk..ktk.kwwk',
-    '...kttkkttk.kssk',
-    '...kttttttk.ksk.',
-    '...ktgttgtkksk..',
-    '....kttttkksk...',
-    '..krrrrrrrkk....',
-    '.krrddddrrk.....',
-    '.krddddddk......',
-    '..kddrrddk......',
-    '...kdkkdk.......',
-    '..kddkkddk......',
-    '..kkkkkkkk......',
-    '................',
-    '................',
-    '................',
-  ],
+  // Kira — Spiral Mechanic (copper pigtails, goggles, brass steam wrench)
+  kira_idle: normalizeGrid([
+    '......kkkkkkkk..........',
+    '.....kcccccccck....kkkk.',
+    '....kcckggggkcck..kssssk',
+    '...kcckgbgbgbkcck.kssmsk',
+    '...kcckffffffkcck.ksmsk.',
+    '..kCCckfkffkfkcCk..ksk..',
+    '..kCCkffffffffkCk.ksk...',
+    '...kk..kffffk..k.ksk....',
+    '......kkttttkk..ksk.....',
+    '.....kootggtookksk......',
+    '....kootogggotksk.......',
+    '....kootogggotkk........',
+    '....koottttttook........',
+    '.....kttddddttk.........',
+    '.....kddttttddk.........',
+    '......kddkkddk..........',
+    '......kddkkddk..........',
+    '.....ktttkktttk.........',
+    '.....kOOtkkOOtk.........',
+    '.....kkkkkkkkkk.........',
+    '........................',
+    '........................',
+    '........................',
+    '........................',
+  ]),
 
-  // Field Objects: Crystal Prism & Spiral Mine
-  crystal_prism: [
+  kira_cast: normalizeGrid([
+    '......kkkkkkkk.....kkkk.',
+    '.....kcccccccck...kssyyk',
+    '....kcckggggkcck..ksgyyk',
+    '...kcckgbgbgbkcck..kssk.',
+    '...kcckffffffkcck..ksk..',
+    '..kCCckfkffkfkcCk.ksk...',
+    '..kCCkffffffffkCk.ksk...',
+    '...kk..kffffk..k.ksk....',
+    '......kkttttkk..ksk.....',
+    '.....kootggtookksk......',
+    '....kootogggotksk.......',
+    '....kootogggotkk........',
+    '....koottttttook........',
+    '.....kttddddttk.........',
+    '.....kddttttddk.........',
+    '......kddkkddk..........',
+    '......kddkkddk..........',
+    '.....ktttkktttk.........',
+    '.....kOOtkkOOtk.........',
+    '.....kkkkkkkkkk.........',
+    '........................',
+    '........................',
+    '........................',
+    '........................',
+  ]),
+
+  // Ren — Beastman Assassin (wolf ears, crimson scarf, dual curved blades)
+  ren_idle: normalizeGrid([
+    '....kkk....kkk..........',
+    '....ktck..kctk..........',
+    '....ktttkktttk..........',
+    '....kttttttttk..........',
+    '...kttgttttgttk....kkk..',
+    '...kttwkttwkttk...ksswk.',
+    '....kttttttttk...ksssk..',
+    '.....kttffttk...ksskk...',
+    '...kkrrrrrrrrkkksk......',
+    '..kRRrrrrrrrRRkk........',
+    '.kRRrrddddddrrk.........',
+    '.kRRrdddddddddk.........',
+    '..kRddssddssddk...kkkk..',
+    '....kdddddddddk..kssswk.',
+    '....kddrrrrdddk.kssskk..',
+    '.....kddddddddk..kkk....',
+    '.....kdddkkdddk.........',
+    '.....kdddkkdddk.........',
+    '....kddddkkddddk........',
+    '....ktttdkkdtttk........',
+    '....kkkkkkkkkkkk........',
+    '........................',
+    '........................',
+    '........................',
+  ]),
+
+  ren_cast: normalizeGrid([
+    '.....kkk....kkk....kkk..',
+    '.....ktck..kctk...krrwk.',
+    '.....ktttkktttk..krrsk..',
+    '.....kttttttttk..krsk...',
+    '....kttgttttgttk.ksk....',
+    '....kttwkttwkttkksk.....',
+    '.....kttttttttkksk......',
+    '......kttffttkk.........',
+    '....kkrrrrrrrrkk........',
+    '...kRRrrrrrrrRRk........',
+    '..kRRrrddddddrrk........',
+    '..kRRrdddddddddk........',
+    '...kRddssddssddk........',
+    '.....kdddddddddk........',
+    '.....kddrrrrdddk........',
+    '......kdddkkdddk........',
+    '......kdddkkdddk........',
+    '.....kddddkkddddk.......',
+    '.....kkkkkkkkkkkk.......',
+    '........................',
+    '........................',
+    '........................',
+    '........................',
+    '........................',
+  ]),
+
+  // Elias — Ishtar Mage (hooded azure/gold robes, tall prism staff)
+  elias_idle: normalizeGrid([
+    '......kkkkkkkk....kkk...',
+    '.....kUUUUUUUUk..kiwik..',
+    '....kUUggggggUUk.kibwik.',
+    '....kUUBffffBUUk.kibbik.',
+    '....kUBfkffkfBUk..kbbk..',
+    '.....kBffffffBk...kggk..',
+    '.....kkBBggBBkk...kOk...',
+    '....kUUbggggbUUk..kOk...',
+    '...kUUbbBBBBbbUUk.kOk...',
+    '...kUbbBBggBBbbUk.kOk...',
+    '..kUUbbBBBBBBbbUUkkOk...',
+    '..kUUbBBggggBBbUUkkOk...',
+    '..kUUbbBBBBBBbbUUk.kOk..',
+    '...kUbbBBggBBbbUk..kOk..',
+    '...kUUbBBBBBBbUUk..kOk..',
+    '...kUUUggggggUUUk..kOk..',
+    '...kUUUUUUUUUUUUk..kOk..',
+    '...kUUUggggggUUUk..kOk..',
+    '...kUUUUUUUUUUUUk..kOk..',
+    '....kkkkkkkkkkkk....k...',
+    '........................',
+    '........................',
+    '........................',
+    '........................',
+  ]),
+
+  elias_cast: normalizeGrid([
+    '......kkkkkkkk...kkkkk..',
+    '.....kUUUUUUUUk.kiwwwik.',
+    '....kUUggggggUUkkibwwbik',
+    '....kUUBffffBUUkkibbbik.',
+    '....kUBfkffkfBUk..kbbk..',
+    '.....kBffffffBk...kggk..',
+    '.....kkBBggBBkk...kOk...',
+    '....kUUbggggbUUk..kOk...',
+    '...kUUbbBBBBbbUUkkOk....',
+    '...kUbbBBggBBbbUkkOk....',
+    '..kUUbbBBBBBBbbUUkOk....',
+    '..kUUbBBggggBBbUUk.kOk..',
+    '..kUUbbBBBBBBbbUUk.kOk..',
+    '...kUbbBBggBBbbUk..kOk..',
+    '...kUUbBBBBBBbUUk..kOk..',
+    '...kUUUggggggUUUk..kOk..',
+    '...kUUUUUUUUUUUUk..kOk..',
+    '...kUUUggggggUUUk..kOk..',
+    '...kUUUUUUUUUUUUk..kOk..',
+    '....kkkkkkkkkkkk....k...',
+    '........................',
+    '........................',
+    '........................',
+    '........................',
+  ]),
+
+  // =========================================================================
+  // 24x24 DETAILED ENEMIES & 32x32 BOSS (facing bottom-left toward heroes)
+  // =========================================================================
+  slime_idle: normalizeGrid([
+    '........................',
+    '........................',
+    '........................',
+    '.......kkkkkkkkkk.......',
+    '.....kkeeLLLLLLeekk.....',
+    '....keLLwwwwLLLLeeek....',
+    '...keLLwwLLLLLLeeeeek...',
+    '..keeLLLLeeeeeeeeeeeek..',
+    '..keeekkkeeekkkeeeeeek..',
+    '.keeeekwkeeekwkeeeeEeek.',
+    '.keeeekkkeeekkkeeeEEeek.',
+    '.keeeeeeeeeeeeeeeEEEEek.',
+    'keeeeeeeeeeeeeeeEEEEEEek',
+    'keeeeeEEEEEEEEEEEEEEEEek',
+    'keeeeEEEEEEEEEEEEEEEEEek',
+    '.keeeEEEEEEEEEEEEEEGGek.',
+    '.kEEEEEEEGGGGGGGGGGGGGk.',
+    '..kkkkkkkkkkkkkkkkkkkk..',
+    '........................',
+    '........................',
+    '........................',
+    '........................',
+    '........................',
+    '........................',
+  ]),
+
+  mole_idle: normalizeGrid([
+    '........................',
+    '........kkkkkkkkkk......',
+    '......kkttttttttttkk....',
+    '.....kttttccctttttttk...',
+    '....ktttccggcctttttttk..',
+    '...ktttcggwwggctttttttk.',
+    '..kskktcggbbggctttTTttk.',
+    '.kssskttccccccctttTTTtk.',
+    'ksswskttttttttttTTTTTtk.',
+    'ksswsktttttttttTTTTTTtk.',
+    '.kssskttttttttTTTTTTTtk.',
+    '..ksskktttttttTTTTTTtk..',
+    '...kskktttttTTTTTTTttk..',
+    '....kktTTttttTTTTTTtk...',
+    '.....kTTTttttttTTTtk....',
+    '.....kTTTkttttkTTTk.....',
+    '....ksssskttttkssssk....',
+    '....kkkkkkkkkkkkkkkk....',
+    '........................',
+    '........................',
+    '........................',
+    '........................',
+    '........................',
+    '........................',
+  ]),
+
+  automaton_idle: normalizeGrid([
+    '......kkkkkkkkkkkk......',
+    '.....kddddddddddddk.....',
+    '....kdssssssssssssdk....',
+    '....kdssddddddddssdk....',
+    '...kddmmddddddddmmddk...',
+    '..ksskmmdooooddmmmddk...',
+    '.kssskmmooyyoommmmddk...',
+    'ksswskmmooyyoommmmddk...',
+    'ksswskmmdooooddmmmddk...',
+    '.kssskmmddddddddmmddk...',
+    '..ksskmmdOOddOOdmmddk...',
+    '...kddmmddddddddmmddk...',
+    '...kddddOOddddOOddddk...',
+    '...kddddddddddddddddk...',
+    '....kddddkkkkkkddddk....',
+    '....kddddkkkkkkddddk....',
+    '....kddddkkkkkkddddk....',
+    '...kdddddkkkkkkdddddk...',
+    '...kssdddkkkkkkssdddk...',
+    '...kkkkkkkkkkkkkkkkkk...',
+    '........................',
+    '........................',
+    '........................',
+    '........................',
+  ]),
+
+  rune_mage_idle: normalizeGrid([
+    '.......kkkkkkkkkk.......',
+    '......kPPPPPPPPPPk......',
+    '.....kPPppppppppPPk.....',
+    '....kPPppggggggppPPk....',
+    '....kPPpkpppppkppPPk....',
+    '....kPppgpppppggppPk....',
+    '.....kPPppppppppPPk.....',
+    '..kkk.kPPggggggPPk......',
+    '.kpwpkkPPppppppPPk......',
+    'kpwwwpkPPppggppPPk......',
+    '.kpwpkkPPppppppPPk......',
+    '..kkk.kPPppggppPPk......',
+    '...kOk.kPPppppPPk.......',
+    '...kOk.kPPggggPPk.......',
+    '...kOk.kPPppppPPk.......',
+    '...kOk.kPPggggPPk.......',
+    '...kOk.kPPPPPPPPk.......',
+    '...kOk.kPPggggPPk.......',
+    '...kOk.kPPPPPPPPk.......',
+    '....k...kkkkkkkk........',
+    '........................',
+    '........................',
+    '........................',
+    '........................',
+  ]),
+
+  // 32x32 Boss: Буровой Страж-01 (Phase 1 & Phase 2)
+  boss_p1: normalizeGrid([
+    '........kkkkkkkkkkkkkkkk........',
+    '.......kddddddddddddddddk.......',
+    '......kddssssssssssssssddk......',
+    '.....kddssbbbbbbbbbbbbssddk.....',
+    '.....kddsbbwwwwwwwwwwbbsddk.....',
+    '....kdddmmbbbbbbbbbbbbmmdddk....',
+    '...ksskkmmddddggggddddmmdddk....',
+    '..kssskkmmddggbbbbggddmmdddk....',
+    '.ksswskkmmddgbbwwbbgddmmdddk....',
+    'ksswwskkmmddgbbwwbbgddmmdddk....',
+    'ksswwskkmmddggbbbbggddmmdddk....',
+    '.ksswskkmmddddggggddddmmdddk....',
+    '..kssskkmmmmmmmmmmmmmmmmdddk....',
+    '...ksskkdddOOddddddOOdddmmmk....',
+    '....kddddddOOddddddOOddddmmk....',
+    '....kddddddddddddddddddddmmk....',
+    '....kdddmmmmmmmmmmmmmmdddmmk....',
+    '....kdddmmddddggggddmmdddmmk....',
+    '....kddddddddggggddddddddddk....',
+    '.....kddddddkkkkkkkkddddddk.....',
+    '.....kddddddkkkkkkkkddddddk.....',
+    '.....kddddddkkkkkkkkddddddk.....',
+    '....kdddddddkkkkkkkkdddddddk....',
+    '....kssdddddkkkkkkkkssdddddk....',
+    '....kdddddddkkkkkkkkdddddddk....',
+    '....kkkkkkkkkkkkkkkkkkkkkkkk....',
+  ]),
+
+  boss_p2: normalizeGrid([
+    '........kkkkkkkkkkkkkkkk........',
+    '.......kRRRRRRRRRRRRRRRRk.......',
+    '......kRRggggggggggggggRRk......',
+    '.....kRRggrrrrrrrrrrrrggRRk.....',
+    '.....kRRgrrwwwwwwwwwwrrgRRk.....',
+    '....kRRRddrrrrrrrrrrrrddRRRk....',
+    '...kggkkddddrryyyyrrddddRRRk....',
+    '..kgggkdddrryywwwwyyrrddRRRk....',
+    '.kggwgkdddrrywwwwwwyrrddRRRk....',
+    'kggwwgkdddrrywwwwwwyrrddRRRk....',
+    'kggwwgkdddrryywwwwyyrrddRRRk....',
+    '.kggwgkddddrrryyyyrrddddRRRk....',
+    '..kgggkddddddddddddddddddRRk....',
+    '...kggkkRRRggRRRRRRggRRRdddk....',
+    '....kRRRRRRggRRRRRRggRRRRddk....',
+    '....kRRRRRRRRRRRRRRRRRRRRddk....',
+    '....kRRRddddddddddddddRRRddk....',
+    '....kRRRddRRRRggggRRddRRRddk....',
+    '....kRRRRRRRRggggRRRRRRRRRRk....',
+    '.....kRRRRRRkkkkkkkkRRRRRRk.....',
+    '.....kRRRRRRkkkkkkkkRRRRRRk.....',
+    '.....kRRRRRRkkkkkkkkRRRRRRk.....',
+    '....kRRRRRRRkkkkkkkkRRRRRRRk....',
+    '....kggRRRRRkkkkkkkkggRRRRRk....',
+    '....kRRRRRRRkkkkkkkkRRRRRRRk....',
+    '....kkkkkkkkkkkkkkkkkkkkkkkk....',
+  ]),
+
+  // =========================================================================
+  // FIELD OBJECTS & FOREST PROPS
+  // =========================================================================
+  crystal_prism: normalizeGrid([
     '.......kk.......',
     '......kwwk......',
     '.....kwiibk.....',
     '....kwiibbbk....',
     '...kwiibbbBBk...',
+    '..kwiibbbbBBBk..',
     '..kwiibbbbBBBk..',
     '..kwiibbbBBBBk..',
     '...kiibbbBBBk...',
@@ -224,147 +499,284 @@ const SPRITE_GRIDS = {
     '................',
     '................',
     '................',
-    '................',
-  ],
-  spiral_mine: [
-    '....kkkk....',
-    '..kkOOOOkk..',
-    '.kOoggggoOk.',
-    '.kOgrrrrgOk.',
-    'kOgrrwwrrgOk',
-    'kOgrrwwrrgOk',
-    '.kOgrrrrgOk.',
-    '.kOoggggoOk.',
-    '..kkOOOOkk..',
-    '....kkkk....',
-  ],
+  ]),
 
-  // Enemies (facing bottom-left)
-  slime_idle: [
+  spiral_mine: normalizeGrid([
+    '....kkkk....',
+    '..kkOOOOkk..',
+    '.kOoggggoOk.',
+    '.kOgrrrrgOk.',
+    'kOgrrwwrrgOk',
+    'kOgrrwwrrgOk',
+    '.kOgrrrrgOk.',
+    '.kOoggggoOk.',
+    '..kkOOOOkk..',
+    '....kkkk....',
+  ]),
+
+  pine_tree: normalizeGrid([
+    '.......kk.......',
+    '......keek......',
+    '.....keLEek.....',
+    '....keLEEEek....',
+    '...kGEEEEGGk....',
+    '....keLEEEk.....',
+    '...keLEEEEEk....',
+    '..keLEEEEEGGk...',
+    '.kGEEEEEEEGGGk..',
+    '...keLEEEEEk....',
+    '..keLEEEEEEEk...',
+    '.keLEEEEEEGGGk..',
+    'kGEEEEEEEEGGGGk.',
+    'kGGGGGGGGGGGGGk.',
+    '.....kTTTk......',
+    '.....kTTTk......',
+    '....kTTTTTk.....',
+    '....kkkkkkk.....',
+  ]),
+
+  moss_rock: normalizeGrid([
+    '....kkkkkk......',
+    '..kkeLLLLekk....',
+    '.keeeeEEEEmmk...',
+    'kssmmEEEEmmmDk..'.replace('D', 'd'),
+    'kssmmmmmmmmddk..',
+    'kmmmmmmddddddk..',
+    '.kkkkkkkkkkkk...',
+  ]),
+
+  // =========================================================================
+  // 16x16 CRISP PIXEL-ART SKILL & UI PICTOGRAMS (Zero Emojis!)
+  // =========================================================================
+  icon_harpoon: normalizeGrid([
+    '................',
+    '..........kkkkk.',
+    '.........kssswk.',
+    '........kssswk..',
+    '.......ksssmk...',
+    '......ksssmk....',
+    '.....kooomk.....',
+    '....koogok......',
+    '...koogok.......',
+    '..kOogok........',
+    '.kOOook.........',
+    '.kOook..........',
+    '..kkk...........',
     '................',
     '................',
-    '.....kkkkkk.....',
-    '...kkeeeeee kk..'.replace(' ', ''),
-    '..keeewwwwweek..',
-    '.keeewweeeeeeek.',
-    '.keekkeekeeeeek.',
-    '.keekkeekeeeeek.',
-    'keeeeeeeEEEEEeek',
-    'keeeeeEEEEEEEEek',
-    'keeeEEEEEEEEEEek',
-    '.kEEEEEEEEEEEEk.',
-    '..kkkkkkkkkkkk..',
+    '................',
+  ]),
+
+  icon_mine: normalizeGrid([
+    '......kk........',
+    '.....kyyk.......',
+    '....kkooggk.....',
+    '...kOooooOOk....',
+    '..kOorrrroOOk...',
+    '.kOorwwwwroOOk..',
+    '.kOorwrrwroOOk..',
+    '.kOorwwwwroOOk..',
+    '.kOorrrrroOOk...',
+    '..kOoooooOOk....',
+    '...kOOOOOOk.....',
+    '....kkkkkk......',
     '................',
     '................',
     '................',
-  ],
-  mole_idle: [
     '................',
-    '......kkkkkk....',
-    '....kkttttttkk..',
-    '...kttttttttttk.',
-    '..kttggttttttttk',
-    '.kskttggtttttttk',
-    'ksskttttttTTtttk',
-    'kssskttttTTTTttk',
-    '.ksskkttTTTTTtk.',
-    '..kskkttttttttk.',
-    '...kktTTttttTTk.',
-    '....kTTkttttTTk.',
-    '....kkkkkkkkkkk.',
+  ]),
+
+  icon_slash: normalizeGrid([
+    '................',
+    '...........kkk..',
+    '..........kwwk..',
+    '.........ksswk..',
+    '........ksssk...',
+    '.......ksssk....',
+    '......ksssk.....',
+    '.....krrsk......',
+    '....krrsk.......',
+    '...krrrk........',
+    '..kRrrk.........',
+    '.kRRkk..........',
+    '..kk...kk.......',
+    '......krrk......',
+    '.......kk.......',
+    '................',
+  ]),
+
+  icon_shadow_step: normalizeGrid([
+    '................',
+    '.........kkkk...',
+    '........krrwwk..',
+    '.......krrwwk...',
+    '.....kkrrssk....',
+    '....kgggrsk.....',
+    '...kggyygk......',
+    '..kgywwygk......',
+    '...krrgggk......',
+    '..krrsskk.......',
+    '.kRRssk.........',
+    '.kRRkk..........',
+    '..kk............',
     '................',
     '................',
     '................',
-  ],
-  automaton_idle: [
+  ]),
+
+  icon_prism: normalizeGrid([
+    '.......kk.......',
+    '......kwwk......',
+    '.....kwiibk.....',
+    '....kwiibbbk....',
+    '...kwiibbbBBk...',
+    '..kwiibbbbBBBk..',
+    '.kwiibbbbbBBBBk.',
+    '.kwiibbbbBBBBBk.',
+    '..kiibbbbBBBBk..',
+    '...kibbbbBBBk...',
+    '....kibbbBBk....',
+    '.....kibBBk.....',
+    '......kBBk......',
+    '.......kk.......',
+    '................',
+    '................',
+  ]),
+
+  icon_frost: normalizeGrid([
+    '.......kk.......',
+    '......kwwk......',
+    '...kk.kiik.kk...',
+    '..kwwkbiibkwwk..',
+    '...kibbiibbik...',
+    '....kibwwbik....',
+    '.kk.kbwwwwbk.kk.',
+    'kwwibbwwwwbbiwwk',
+    '.kk.kbwwwwbk.kk.',
+    '....kibwwbik....',
+    '...kibbiibbik...',
+    '..kwwkbiibkwwk..',
+    '...kk.kiik.kk...',
+    '......kwwk......',
+    '.......kk.......',
+    '................',
+  ]),
+
+  icon_shield: normalizeGrid([
     '....kkkkkkkk....',
-    '...kddddddddk...',
-    '...kdssssssdk...',
-    '..kddmmmmmmddk..',
-    '.ksskmmoommddk..',
-    'kssskmmoommddk..',
-    'kssskmmoommddk..',
-    '.ksskmmoommddk..',
-    '..kddmmmmmmddk..',
-    '..kddOddddOddk..',
-    '..kddddddddddk..',
-    '...kddkkkkddk...',
-    '...kddkkkkddk...',
-    '..kdddkkkkdddk..',
-    '..kkkkkkkkkkkk..',
+    '..kkggggggggkk..',
+    '.kgBBBBBBBBBBgk.',
+    '.kgBbbbbbbbbBgk.',
+    '.kgBbbyyybbbBgk.',
+    '.kgBbywwwybbBgk.',
+    '.kgBbywBwybbBgk.',
+    '.kgBbbyyybbbBgk.',
+    '..kgBbbbbbbBgk..',
+    '..kgBbbbbbbBgk..',
+    '...kgBbbbbBgk...',
+    '....kgBbbBgk....',
+    '.....kgBBgk.....',
+    '......kggk......',
+    '.......kk.......',
     '................',
-  ],
-  rune_mage_idle: [
-    '.....kkkkkk.....',
-    '....kPPPPPPk....',
-    '...kPPppppPPk...',
-    '..kPPpkppkpPPk..',
-    '..kPppgppgppPk..',
-    '...kPPppppPPk...',
-    '.kk.kPPPPPPk....',
-    'kppkkPPggPPk....',
-    'kpwpkPppppPk....',
-    '.kk.kPPggPPk....',
-    '..kOkPppppPk....',
-    '..kOkPPggPPk....',
-    '..kOkPPPPPPk....',
-    '...kkkkkkkkk....',
-    '................',
-    '................',
-  ],
+  ]),
 
-  // 20x20 Boss: Буровой Страж-01
-  boss_p1: [
-    '.....kkkkkkkkkk.....',
-    '....kddddddddddk....',
-    '...kddssssssssddk...',
-    '...kddbbbbbbbbddk...',
-    '..kdddmmmmmmmmdddk..',
-    '.ksskkmmggggmmdddk..',
-    'kssskkmmgbbgmmdddk..',
-    'ksssskmmgbbgmmdddk..',
-    'kssskkmmggggmmdddk..',
-    '.ksskkmmmmmmmmdddk..',
-    '..kdddOOddddOOdddk..',
-    '..kdddddddddddddmk..',
-    '..kdddmmmmmmmmddmk..',
-    '..kdddddddddddddmk..',
-    '...kddddkkkkddddk...',
-    '...kddddkkkkddddk...',
-    '..kdddddkkkkdddddk..',
-    '..kdddddkkkkdddddk..',
-    '..kkkkkkkkkkkkkkkk..',
-    '....................',
-  ],
-  boss_p2: [
-    '.....kkkkkkkkkk.....',
-    '....kRRRRRRRRRRk....',
-    '...kRRggggggggRRk...',
-    '...kRRrrrrrrrrRRk...',
-    '..kRRRddddddddRRRk..',
-    '.kggkkddrrrrddRRRk..',
-    'kgggkdddrwwrddRRRk..',
-    'kggggdddrwwrddRRRk..',
-    'kgggkdddrwwrddRRRk..',
-    '.kggkkddrrrrddRRRk..',
-    '..kRRRggRRRRggRRRk..',
-    '..kRRRRRRRRRRRRRdk..',
-    '..kRRRggggggggRRdk..',
-    '..kRRRRRRRRRRRRRdk..',
-    '...kRRRRkkkkRRRRk...',
-    '...kRRRRkkkkRRRRk...',
-    '..kRRRRRkkkkRRRRRk..',
-    '..kRRRRRkkkkRRRRRk..',
-    '..kkkkkkkkkkkkkkkk..',
-    '....................',
-  ],
+  icon_impulse: normalizeGrid([
+    '................',
+    '..........kkk...',
+    '........kkbbwk..',
+    '......kkbbwwwk..',
+    '....kkBBbbwwk...',
+    '..kkBBBBbbwk....',
+    '.kBBBBbbbbk.....',
+    '.kBBbbwwwwk.....',
+    '..kkBBbbbk......',
+    '....kkBBk.......',
+    '......kk........',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+  ]),
+
+  icon_overdrive: normalizeGrid([
+    '.......kk.......',
+    '......kyyk......',
+    '.....kywwyk.....',
+    '....kgywwygk....',
+    '...kgywbbwygk...',
+    '..kggywbwwyggk..',
+    '.kggyywwwwyyggk.',
+    '..kkggyyyyggkk..',
+    '....kggyyggk....',
+    '...kggyyyyggk...',
+    '..kggyywwyyggk..',
+    '...kggyyyyggk...',
+    '....kkggggkk....',
+    '......kkkk......',
+    '................',
+    '................',
+  ]),
+
+  icon_sound_on: normalizeGrid([
+    '................',
+    '.......kk.......',
+    '......kssk..kk..',
+    '.....ksssk...kk.',
+    '..kkkssssk.kk.kk',
+    '.ksssssssk..k..k',
+    '.ksssssssk..k..k',
+    '.ksssssssk..k..k',
+    '..kkkssssk.kk.kk',
+    '.....ksssk...kk.',
+    '......kssk..kk..',
+    '.......kk.......',
+    '................',
+    '................',
+    '................',
+    '................',
+  ]),
+
+  icon_sound_off: normalizeGrid([
+    '................',
+    '.......kk.......',
+    '......kssk......',
+    '.....ksssk.k..k.',
+    '..kkkssssk.kk.k.',
+    '.ksssssssk..kk..',
+    '.ksssssssk..kk..',
+    '.ksssssssk.k.kk.',
+    '..kkkssssk.k..k.',
+    '.....ksssk......',
+    '......kssk......',
+    '.......kk.......',
+    '................',
+    '................',
+    '................',
+    '................',
+  ]),
+
+  icon_pause: normalizeGrid([
+    '................',
+    '................',
+    '...kkkk..kkkk...',
+    '...kssk..kssk...',
+    '...kssk..kssk...',
+    '...kssk..kssk...',
+    '...kssk..kssk...',
+    '...kssk..kssk...',
+    '...kssk..kssk...',
+    '...kssk..kssk...',
+    '...kssk..kssk...',
+    '...kkkk..kkkk...',
+    '................',
+    '................',
+    '................',
+    '................',
+  ]),
 };
 
-/**
- * Compile a pixel grid into an offscreen canvas.
- * @param {string[]} rows
- * @param {boolean} [whiteFlash]
- */
 function compileGrid(rows, whiteFlash = false) {
   const h = rows.length;
   const w = rows[0].length;
@@ -391,10 +803,11 @@ export class PixelSpriteBank {
   constructor() {
     /** @type {Map<string, HTMLCanvasElement>} */
     this.cache = new Map();
+    /** @type {Map<string, string>} */
+    this.dataUrlCache = new Map();
   }
 
   /**
-   * Retrieve compiled sprite canvas (lazy-compiled & cached).
    * @param {keyof typeof SPRITE_GRIDS} key
    * @param {{ flash?: boolean }} [opts]
    */
@@ -404,21 +817,46 @@ export class PixelSpriteBank {
     if (existing) return existing;
 
     const grid = SPRITE_GRIDS[key];
-    if (!grid) {
-      throw new Error(`Unknown pixel sprite key: ${key}`);
-    }
+    if (!grid) throw new Error(`Unknown pixel sprite key: ${key}`);
     const compiled = compileGrid(grid, Boolean(opts.flash));
     this.cache.set(cacheKey, compiled);
     return compiled;
   }
 
   /**
-   * Draw a crisp integer-scaled pixel sprite anchored at bottom-center (x, y).
+   * Export a crisp integer-scaled pixel icon as a PNG data URL for DOM HUD buttons.
+   * @param {keyof typeof SPRITE_GRIDS} key
+   * @param {number} [scale]
+   */
+  toDataUrl(key, scale = 3) {
+    const cacheKey = `${key}@${scale}`;
+    const cached = this.dataUrlCache.get(cacheKey);
+    if (cached) return cached;
+
+    const src = this.get(key);
+    const side = Math.max(src.width, src.height);
+    const out = document.createElement('canvas');
+    out.width = side * scale;
+    out.height = side * scale;
+    const ctx = out.getContext('2d');
+    if (ctx) {
+      ctx.imageSmoothingEnabled = false;
+      const ox = Math.floor((side - src.width) * 0.5) * scale;
+      const oy = Math.floor((side - src.height) * 0.5) * scale;
+      ctx.drawImage(src, ox, oy, src.width * scale, src.height * scale);
+    }
+    const url = out.toDataURL('image/png');
+    this.dataUrlCache.set(cacheKey, url);
+    return url;
+  }
+
+  /**
+   * Draw crisp integer-scaled pixel sprite anchored at bottom-center (x, y).
    */
   draw(ctx, key, x, y, scale = 3, opts = {}) {
     const img = this.get(key, opts);
-    const dw = img.width * scale;
-    const dh = img.height * scale;
+    const dw = Math.round(img.width * scale);
+    const dh = Math.round(img.height * scale);
     const dx = Math.round(x - dw * 0.5);
     const dy = Math.round(y - dh);
 
@@ -428,3 +866,5 @@ export class PixelSpriteBank {
     ctx.imageSmoothingEnabled = prevSmooth;
   }
 }
+
+export const sharedSpriteBank = new PixelSpriteBank();

@@ -1,10 +1,12 @@
 /**
- * Headless Combat Engine for Aegis of the Spiral (Stage 2: Full Party, Synergies, Unison & Tutorial).
- * Zero DOM / Canvas / Window dependencies — 100% deterministic & testable.
+ * Headless Combat Engine for Aegis of the Spiral.
+ * Single-slot evolving companion skills:
+ *   Tier 1 (Basic attack / Prism buff) -> Charge (0..100%) -> Tier 2 (Mine / Shadow Step / Frost Chains).
+ *   Perfect Guards & basic casts fill Charge; missed hits REDUCE Charge!
  */
 
 import { ENEMY_TEMPLATES, FLOOR_ENCOUNTERS } from '../data/encounters.js';
-import { COMPANIONS, HERO_FORMATION, SKILL_BY_ID } from '../data/heroes.js';
+import { COMPANIONS, COMPANION_BY_ID, HERO_FORMATION } from '../data/heroes.js';
 import { createRng } from './rng.js';
 
 export const DEFAULT_TIMING = Object.freeze({
@@ -39,33 +41,42 @@ export const BALANCE = Object.freeze({
   overdrivePerfectExtendMs: 650,
   floorHealAmount: 30,
 
-  // Companion skill & synergy numbers
-  mineFuseMs: 3000,
-  mineBaseDamage: 28,
-  mineDetonateMult: 1.85,
-  mineDetonateStunMs: 1800,
-  harpoonDamage: 30,
-  armorBreakMs: 6000,
+  // Companion Charge (Tier 1 -> Tier 2 evolution)
+  chargePerPerfectGuard: 35,
+  chargePerBasicSkill: 30,
+  chargePerNormalBlock: 12,
+  chargePenaltyOnHit: 30,
+  unisonChargeRefund: 50,
+
+  // Skill numbers
+  harpoonBasicDamage: 20,
+  armorBreakMs: 5500,
   armorBreakBonusMult: 1.4,
+  mineFuseMs: 3000,
+  mineBaseDamage: 34,
+  mineDetonateMult: 1.85,
+  mineDetonateStunMs: 1850,
   overheatDamageMult: 1.45,
-  overheatCdMult: 1.2,
-  prismDurationMs: 6000,
-  frostSlowMs: 5000,
-  frostTimeScale: 0.6,
-  shadowStepDamage: 26,
-  shadowStepUnisonMult: 2.0,
-  shadowStepInterruptBonus: 20,
-  shadowStepInterruptStunMs: 2200,
+
+  bleedSlashDamage: 18,
   bleedTickMs: 1500,
   bleedTickDamage: 3,
   bleedPassiveHitDamage: 8,
   maxBleedStacks: 10,
-  harvestBaseDamage: 18,
-  harvestPerStackDamage: 14,
-  harvestUnisonBonusMult: 1.35,
+  shadowStepBaseDamage: 28,
+  shadowStepPerStackDamage: 12,
+  shadowStepInterruptBonus: 22,
+  shadowStepInterruptStunMs: 2300,
+  shadowStepUnisonMult: 1.8,
+
+  prismDurationMs: 6000,
+  frostSlowMs: 5500,
+  frostTimeScale: 0.6,
+  frostHealAmount: 10,
   ishtarHealAmount: 10,
+
   purpleReflectDamage: 30,
-  purplePrismSplitDamage: 36,
+  purplePrismSplitDamage: 38,
   allyStunDurationMs: 5000,
 });
 
@@ -74,7 +85,7 @@ export class CombatEngine {
    * @param {{ seed?: string | number, timing?: Partial<typeof DEFAULT_TIMING>, unlockAllCompanions?: boolean }} [opts]
    */
   constructor(opts = {}) {
-    this.seed = opts.seed ?? 'AEGIS-STAGE2';
+    this.seed = opts.seed ?? 'AEGIS-PIXEL';
     this.rng = createRng(this.seed);
     this.timing = { ...DEFAULT_TIMING, ...(opts.timing || {}) };
     this.unlockAllCompanions = Boolean(opts.unlockAllCompanions);
@@ -83,7 +94,7 @@ export class CombatEngine {
     this.listeners = [];
 
     this.floorIndex = 0;
-    this.status = 'ready'; // 'ready' | 'fighting' | 'floor_clear' | 'victory' | 'defeat'
+    this.status = 'ready';
     this.simTimeMs = 0;
 
     this.hero = {
@@ -103,12 +114,11 @@ export class CombatEngine {
     this.companions = {};
     this._initCompanions();
 
-    // Shared passive counters & field objects
-    this.overheatCounter = 0; // 0..2; on 3rd cast -> Overheat triggers!
-    this.ishtarParryCounter = 0; // 0..2; every 3rd Perfect Guard heals
-    this.prism = { active: false, remainingMs: 0, gx: 2.2, gy: 1.9 };
+    this.overheatCounter = 0;
+    this.ishtarParryCounter = 0;
+    this.prism = { active: false, remainingMs: 0, gx: 2.25, gy: 1.9 };
     this.frostSlowMs = 0;
-    /** @type {{ sourceId: string, partnerId: string, name: string, remainingMs: number } | null} */
+    /** @type {{ sourceId: string, partnerHeroId: string, name: string, remainingMs: number } | null} */
     this.unisonWindow = null;
 
     /** @type {any[]} */
@@ -131,11 +141,10 @@ export class CombatEngine {
         gy: def.pos.gy,
         stunMs: 0,
         castAnimMs: 0,
-        skills: def.skills.map((s) => ({
-          id: s.id,
-          cdMs: 0,
-          maxCdMs: s.cooldownMs,
-        })),
+        charge: 0, // 0..100; at 100 button morphs from basicSkill -> evolvedSkill!
+        cdMs: 0,
+        maxCdMs: def.basicSkill.cooldownMs,
+        chargeDropFlashMs: 0,
       };
     }
   }
@@ -167,9 +176,7 @@ export class CombatEngine {
 
   _emit(type, payload = {}) {
     const ev = { type, timeMs: this.simTimeMs, ...payload };
-    for (const fn of this.listeners) {
-      fn(ev);
-    }
+    for (const fn of this.listeners) fn(ev);
   }
 
   loadFloor(floorIdx, opts = {}) {
@@ -200,12 +207,15 @@ export class CombatEngine {
 
     for (const def of COMPANIONS) {
       const comp = this.companions[def.id];
+      const wasUnlocked = comp.unlocked;
       comp.unlocked = this.unlockAllCompanions || enc.floor >= def.unlockFloor;
       comp.stunMs = 0;
       comp.castAnimMs = 0;
-      for (const sk of comp.skills) {
-        sk.cdMs = 0;
-        sk.maxCdMs = SKILL_BY_ID[sk.id].cooldownMs;
+      comp.cdMs = 0;
+      comp.maxCdMs = def.basicSkill.cooldownMs;
+      comp.chargeDropFlashMs = 0;
+      if (opts.fullReset || !wasUnlocked) {
+        comp.charge = 0;
       }
     }
 
@@ -302,32 +312,80 @@ export class CombatEngine {
     const alive = this.enemies.filter((e) => e.state !== 'dead');
     if (alive.length <= 1) return false;
     const curIdx = alive.findIndex((e) => e.id === this.targetId);
-    const next = alive[(curIdx + 1) % alive.length];
-    return this.setTarget(next.id);
+    return this.setTarget(alive[(curIdx + 1) % alive.length].id);
   }
 
-  getSkillState(skillId) {
-    const def = SKILL_BY_ID[skillId];
-    if (!def) return null;
-    const comp = this.companions[def.heroId];
-    if (!comp) return null;
-    const state = comp.skills.find((s) => s.id === skillId);
-    return { def, comp, state };
+  /**
+   * Returns current active skill metadata (Tier 1 basic OR Tier 2 evolved at 100% charge).
+   */
+  getCompanionActiveSkill(heroId) {
+    const def = COMPANION_BY_ID[heroId];
+    const comp = this.companions[heroId];
+    if (!def || !comp) return null;
+    const isEvolved = comp.charge >= 100;
+    return {
+      tier: isEvolved ? 2 : 1,
+      skill: isEvolved ? def.evolvedSkill : def.basicSkill,
+      comp,
+      def,
+    };
   }
 
-  isSkillReady(skillId) {
+  isCompanionReady(heroId) {
     if (this.status !== 'fighting') return false;
-    const info = this.getSkillState(skillId);
-    if (!info) return false;
-    return info.comp.unlocked && info.comp.stunMs <= 0 && info.state.cdMs <= 0;
+    const comp = this.companions[heroId];
+    if (!comp || !comp.unlocked || comp.stunMs > 0) return false;
+    return comp.charge >= 100 || comp.cdMs <= 0;
   }
 
-  isSkillUnisonHighlighted(skillId) {
+  isCompanionUnisonReady(heroId) {
     return Boolean(
       this.unisonWindow &&
-        this.unisonWindow.partnerId === skillId &&
-        this.isSkillReady(skillId),
+        this.unisonWindow.partnerHeroId === heroId &&
+        this.companions[heroId]?.charge >= 100 &&
+        this.isCompanionReady(heroId),
     );
+  }
+
+  _addCompanionCharge(heroId, amount) {
+    const comp = this.companions[heroId];
+    if (!comp || !comp.unlocked || comp.stunMs > 0) return;
+    const wasEvolved = comp.charge >= 100;
+    comp.charge = Math.max(0, Math.min(100, comp.charge + amount));
+    if (!wasEvolved && comp.charge >= 100) {
+      // Morphs into Tier 2 immediately with zero CD!
+      comp.cdMs = 0;
+      const def = COMPANION_BY_ID[heroId];
+      this._emit('COMPANION_EVOLVED', {
+        heroId,
+        skillId: def.evolvedSkill.id,
+        skillName: def.evolvedSkill.name,
+        gx: comp.gx,
+        gy: comp.gy,
+      });
+    }
+  }
+
+  _addPartyCharge(amount) {
+    for (const def of COMPANIONS) {
+      this._addCompanionCharge(def.id, amount);
+    }
+  }
+
+  _penalizePartyCharge(amount) {
+    let anyDropped = false;
+    for (const comp of Object.values(this.companions)) {
+      if (!comp.unlocked) continue;
+      // Missing hits delays evolution (drops charge while building up; keeps earned 100% or drops if below 100%)
+      if (comp.charge > 0 && comp.charge < 100) {
+        comp.charge = Math.max(0, comp.charge - amount);
+        comp.chargeDropFlashMs = 380;
+        anyDropped = true;
+      }
+    }
+    if (anyDropped) {
+      this._emit('CHARGE_PENALTY', { amount });
+    }
   }
 
   isAnyAttackInPerfectWindow() {
@@ -362,19 +420,13 @@ export class CombatEngine {
   }
 
   _consumeOverheatIfReady() {
-    if (!this.companions.kira?.unlocked) {
-      return { active: false, dmgMult: 1, cdMult: 1 };
-    }
+    if (!this.companions.kira?.unlocked) return { active: false, dmgMult: 1 };
     this.overheatCounter++;
     if (this.overheatCounter >= 3) {
       this.overheatCounter = 0;
-      return {
-        active: true,
-        dmgMult: BALANCE.overheatDamageMult,
-        cdMult: BALANCE.overheatCdMult,
-      };
+      return { active: true, dmgMult: BALANCE.overheatDamageMult };
     }
-    return { active: false, dmgMult: 1, cdMult: 1 };
+    return { active: false, dmgMult: 1 };
   }
 
   _triggerIshtarHeal(reason) {
@@ -395,7 +447,6 @@ export class CombatEngine {
 
   pressBlock() {
     if (this.status !== 'fighting') return { outcome: 'ignored' };
-
     if (this.hero.blockCdMs > 0) {
       this._emit('BLOCK_ON_CD', { remainingMs: this.hero.blockCdMs });
       return { outcome: 'cooldown' };
@@ -413,14 +464,11 @@ export class CombatEngine {
 
     if (imminent.length > 0) {
       const attacker = imminent[0];
-      const tel = attacker.telegraph;
-
-      if (tel.type === 'red' && this.hero.overdriveMs <= 0) {
+      if (attacker.telegraph.type === 'red' && this.hero.overdriveMs <= 0) {
         this._enterEarlyBlock();
         this._emit('RED_UNBLOCKABLE_WARN', { enemyId: attacker.id });
         return { outcome: 'red_unblockable' };
       }
-
       return this._executePerfectGuard(attacker);
     }
 
@@ -466,6 +514,9 @@ export class CombatEngine {
       this.hero.spiral = Math.min(100, this.hero.spiral + gain);
     }
 
+    // Charge all active companions toward their Tier 2 evolved skill!
+    this._addPartyCharge(BALANCE.chargePerPerfectGuard);
+
     const shouldChain = !isRedParry && !isPurpleReflect && tel.hitIndex < tel.totalHits;
     const moveRef = tel.move;
     const nextHitIndex = tel.hitIndex + 1;
@@ -479,6 +530,15 @@ export class CombatEngine {
     } else {
       attacker.state = 'idle';
       attacker.actionTimerMs = moveRef.recoveryMs;
+    }
+
+    // SYNERGY: Perfect Guard shockwave detonates Kira's Spiral Mines (resolve before counter kill so AoE always triggers!)
+    let detonatedMines = 0;
+    for (const enemy of this.enemies) {
+      if (enemy.state !== 'dead' && enemy.mine) {
+        this._detonateMine(enemy, true);
+        detonatedMines++;
+      }
     }
 
     let mainDamage = 0;
@@ -521,16 +581,7 @@ export class CombatEngine {
       }
     }
 
-    // SYNERGY 1: Primer + Detonator — shockwave detonates any Kira Spiral Mines!
-    let detonatedMines = 0;
-    for (const enemy of this.enemies) {
-      if (enemy.state !== 'dead' && enemy.mine) {
-        this._detonateMine(enemy, true);
-        detonatedMines++;
-      }
-    }
-
-    // PASSIVE (Ren — Ragged Rhythm): bonus bleed strike on target!
+    // PASSIVE (Ren): bonus bleed strike on target
     const ren = this.companions.ren;
     if (ren && ren.unlocked && ren.stunMs <= 0) {
       const target = this.getTarget();
@@ -538,11 +589,10 @@ export class CombatEngine {
         ren.castAnimMs = 220;
         target.bleedStacks = Math.min(BALANCE.maxBleedStacks, target.bleedStacks + 1);
         this._damageEnemy(target, BALANCE.bleedPassiveHitDamage, { isPassive: true });
-        this._emit('REN_PASSIVE_STRIKE', { enemyId: target.id, bleedStacks: target.bleedStacks });
       }
     }
 
-    // PASSIVE (Elias — Ishtar Light): every 3 Perfect Guards heals & cleanses!
+    // PASSIVE (Elias): every 3 Perfect Guards heals & cleanses
     if (this.companions.elias?.unlocked) {
       this.ishtarParryCounter++;
       if (this.ishtarParryCounter >= 3) {
@@ -551,11 +601,11 @@ export class CombatEngine {
       }
     }
 
-    // Open UNISON window (Block -> Shadow Step) if Ren is ready!
-    if (this.isSkillReady('shadow_step')) {
+    // Open UNISON window for Ren's evolved Shadow Step (if Ren is at 100% charge!)
+    if (ren && ren.unlocked && ren.stunMs <= 0 && ren.charge >= 100) {
       this.unisonWindow = {
         sourceId: 'block',
-        partnerId: 'shadow_step',
+        partnerHeroId: 'ren',
         name: 'Спиральный трамплин',
         remainingMs: this.timing.unisonWindowMs,
       };
@@ -597,10 +647,7 @@ export class CombatEngine {
     if (!mine) return;
     hostEnemy.mine = null;
 
-    const dmg = Math.round(
-      mine.damage * (isSuperDetonation ? BALANCE.mineDetonateMult : 1),
-    );
-
+    const dmg = Math.round(mine.damage * (isSuperDetonation ? BALANCE.mineDetonateMult : 1));
     if (isSuperDetonation) {
       this.stats.synergies++;
       for (const e of this.enemies) {
@@ -613,207 +660,179 @@ export class CombatEngine {
         e.stunMs = Math.max(e.stunMs, BALANCE.mineDetonateStunMs);
         this._damageEnemy(e, dmg, { isSynergy: true });
       }
-      this._emit('SYNERGY_MINE_DETONATE', {
-        damage: dmg,
-        gx: hostEnemy.gx,
-        gy: hostEnemy.gy,
-      });
+      this._emit('SYNERGY_MINE_DETONATE', { damage: dmg, gx: hostEnemy.gx, gy: hostEnemy.gy });
     } else {
       this._damageEnemy(hostEnemy, dmg, { isMine: true });
-      this._emit('MINE_EXPLODE', {
-        enemyId: hostEnemy.id,
-        damage: dmg,
-        gx: hostEnemy.gx,
-        gy: hostEnemy.gy,
-      });
+      this._emit('MINE_EXPLODE', { enemyId: hostEnemy.id, damage: dmg, gx: hostEnemy.gx, gy: hostEnemy.gy });
     }
   }
 
-  castCompanionSkill(skillId) {
-    if (!this.isSkillReady(skillId)) return { outcome: 'not_ready' };
-
-    const info = this.getSkillState(skillId);
-    const { def, comp, state } = info;
+  /**
+   * Player action: tap a companion's single skill pictogram button!
+   * Fires Tier 1 (basic) if charge < 100, or Tier 2 (evolved) if charge >= 100.
+   * @param {'kira' | 'ren' | 'elias'} heroId
+   */
+  castCompanion(heroId) {
+    if (!this.isCompanionReady(heroId)) return { outcome: 'not_ready' };
     const target = this.getTarget();
     if (!target) return { outcome: 'no_target' };
 
+    const info = this.getCompanionActiveSkill(heroId);
+    const { tier, skill, comp, def } = info;
     const overheat = this._consumeOverheatIfReady();
     comp.castAnimMs = 340;
-    state.maxCdMs = Math.round(def.cooldownMs * overheat.cdMult);
-    state.cdMs = state.maxCdMs;
 
-    const result = { outcome: 'cast', skillId, overheated: overheat.active, unison: false };
+    const result = {
+      outcome: 'cast',
+      heroId,
+      tier,
+      skillId: skill.id,
+      overheated: overheat.active,
+      unison: false,
+    };
 
-    if (skillId === 'spiral_mine') {
-      target.mine = {
-        remainingMs: BALANCE.mineFuseMs,
-        damage: Math.round(BALANCE.mineBaseDamage * overheat.dmgMult),
-        boosted: overheat.active,
-      };
-      this._emit('SKILL_CAST', {
-        skillId,
-        heroId: comp.id,
-        enemyId: target.id,
-        overheated: overheat.active,
-        gx: target.gx,
-        gy: target.gy,
-      });
-    } else if (skillId === 'harpoon_drill') {
-      const dmg = Math.round(BALANCE.harpoonDamage * overheat.dmgMult);
-      const prismSplit = this.prism.active;
-      if (prismSplit) {
-        this.prism.active = false;
-        this.prism.remainingMs = 0;
-        this.stats.synergies++;
-        for (const e of this.enemies) {
-          if (e.state === 'dead') continue;
-          e.armorBreakMs = BALANCE.armorBreakMs;
-          this._damageEnemy(e, dmg, { isSynergy: true });
+    if (tier === 1) {
+      // Tier 1 basic skill -> starts short CD + builds Charge toward Tier 2!
+      comp.maxCdMs = def.basicSkill.cooldownMs;
+      comp.cdMs = comp.maxCdMs;
+
+      if (skill.id === 'harpoon_shot') {
+        const dmg = Math.round(BALANCE.harpoonBasicDamage * overheat.dmgMult);
+        const prismSplit = this.prism.active;
+        if (prismSplit) {
+          this.prism.active = false;
+          this.prism.remainingMs = 0;
+          this.stats.synergies++;
+          for (const e of this.enemies) {
+            if (e.state === 'dead') continue;
+            e.armorBreakMs = BALANCE.armorBreakMs;
+            this._damageEnemy(e, dmg, { isSynergy: true });
+          }
+          this._emit('SYNERGY_PRISM_SPLIT', {
+            source: 'harpoon_shot',
+            damage: dmg,
+            gx: this.prism.gx,
+            gy: this.prism.gy,
+          });
+        } else {
+          target.armorBreakMs = BALANCE.armorBreakMs;
+          this._damageEnemy(target, dmg, { isSkill: true });
+          this._emit('SKILL_CAST', {
+            skillId: skill.id,
+            heroId,
+            enemyId: target.id,
+            overheated: overheat.active,
+            gx: target.gx,
+            gy: target.gy,
+          });
         }
-        this._emit('SYNERGY_PRISM_SPLIT', {
-          source: 'harpoon_drill',
-          damage: dmg,
-          gx: this.prism.gx,
-          gy: this.prism.gy,
-        });
-      } else {
-        target.armorBreakMs = BALANCE.armorBreakMs;
+        result.prismSplit = prismSplit;
+      } else if (skill.id === 'bleed_slash') {
+        const dmg = Math.round(BALANCE.bleedSlashDamage * overheat.dmgMult);
+        target.bleedStacks = Math.min(BALANCE.maxBleedStacks, target.bleedStacks + 2);
         this._damageEnemy(target, dmg, { isSkill: true });
         this._emit('SKILL_CAST', {
-          skillId,
-          heroId: comp.id,
+          skillId: skill.id,
+          heroId,
           enemyId: target.id,
           overheated: overheat.active,
           gx: target.gx,
           gy: target.gy,
         });
+      } else if (skill.id === 'crystal_prism') {
+        this.prism.active = true;
+        this.prism.remainingMs = BALANCE.prismDurationMs;
+        this._emit('PRISM_PLACED', {
+          gx: this.prism.gx,
+          gy: this.prism.gy,
+          durationMs: BALANCE.prismDurationMs,
+        });
       }
-      result.prismSplit = prismSplit;
 
-      if (this.isSkillReady('harvest')) {
-        this.unisonWindow = {
-          sourceId: 'harpoon_drill',
-          partnerId: 'harvest',
-          name: 'Вскрытие брони',
-          remainingMs: this.timing.unisonWindowMs,
+      // Add charge AFTER basic cast (may immediately evolve to Tier 2!)
+      this._addCompanionCharge(heroId, BALANCE.chargePerBasicSkill);
+    } else {
+      // Tier 2 evolved skill -> consumes 100% Charge, returns to Tier 1 on brief CD
+      comp.charge = 0;
+      comp.maxCdMs = def.basicSkill.cooldownMs;
+      comp.cdMs = Math.round(def.basicSkill.cooldownMs * 0.6);
+
+      if (skill.id === 'spiral_mine') {
+        target.mine = {
+          remainingMs: BALANCE.mineFuseMs,
+          damage: Math.round(BALANCE.mineBaseDamage * overheat.dmgMult),
+          boosted: overheat.active,
         };
-        this._emit('UNISON_WINDOW_OPEN', { ...this.unisonWindow });
-      }
-    } else if (skillId === 'shadow_step') {
-      const isUnison =
-        this.unisonWindow && this.unisonWindow.partnerId === 'shadow_step';
-      if (isUnison) {
-        this.unisonWindow = null;
-        this.stats.unisons++;
-        this.stats.synergies++;
-        state.cdMs = Math.round(state.cdMs * 0.7);
-      }
-
-      const wasRed = target.state === 'windup' && target.telegraph?.type === 'red';
-      if (wasRed) {
-        target.telegraph = null;
-        target.state = 'stunned';
-        target.stunMs = BALANCE.shadowStepInterruptStunMs;
-        this.stats.interrupts++;
-      }
-
-      const base = BALANCE.shadowStepDamage + (wasRed ? BALANCE.shadowStepInterruptBonus : 0);
-      const dmg = Math.round(base * overheat.dmgMult * (isUnison ? BALANCE.shadowStepUnisonMult : 1));
-      const addedBleed = isUnison ? 3 : 2;
-      target.bleedStacks = Math.min(BALANCE.maxBleedStacks, target.bleedStacks + addedBleed);
-      this._damageEnemy(target, dmg, { isSkill: true, isUnison });
-
-      result.unison = Boolean(isUnison);
-      result.interruptedRed = wasRed;
-      result.damage = dmg;
-
-      if (isUnison) {
-        this._triggerIshtarHeal('unison');
-        this._emit('UNISON_TRIGGERED', {
-          name: 'Спиральный трамплин',
-          damage: dmg,
-          gx: target.gx,
-          gy: target.gy,
-          hitStopMs: 90,
-        });
-      } else {
         this._emit('SKILL_CAST', {
-          skillId,
-          heroId: comp.id,
+          skillId: skill.id,
+          heroId,
           enemyId: target.id,
-          interruptedRed: wasRed,
-          overheated: overheat.active,
-          gx: target.gx,
-          gy: target.gy,
-          hitStopMs: wasRed ? 80 : 0,
-        });
-      }
-    } else if (skillId === 'harvest') {
-      const isUnison = this.unisonWindow && this.unisonWindow.partnerId === 'harvest';
-      if (isUnison) {
-        this.unisonWindow = null;
-        this.stats.unisons++;
-        this.stats.synergies++;
-      }
-
-      const stacks = this.getDebuffCount(target);
-      const rawDmg = BALANCE.harvestBaseDamage + stacks * BALANCE.harvestPerStackDamage;
-      const dmg = Math.round(
-        rawDmg * overheat.dmgMult * (isUnison ? BALANCE.harvestUnisonBonusMult : 1),
-      );
-
-      target.bleedStacks = 0;
-      target.mine = null;
-      target.slowedMs = 0;
-      if (isUnison) {
-        target.armorBreakMs = BALANCE.armorBreakMs;
-      } else {
-        target.armorBreakMs = 0;
-      }
-
-      this._damageEnemy(target, dmg, { isSkill: true, isUnison });
-      result.unison = Boolean(isUnison);
-      result.stacksConsumed = stacks;
-      result.damage = dmg;
-
-      if (isUnison) {
-        this._triggerIshtarHeal('unison');
-        this._emit('UNISON_TRIGGERED', {
-          name: 'Вскрытие брони',
-          damage: dmg,
-          stacks,
-          gx: target.gx,
-          gy: target.gy,
-          hitStopMs: 90,
-        });
-      } else {
-        this._emit('SKILL_CAST', {
-          skillId,
-          heroId: comp.id,
-          enemyId: target.id,
-          stacks,
-          damage: dmg,
           overheated: overheat.active,
           gx: target.gx,
           gy: target.gy,
         });
-      }
-    } else if (skillId === 'crystal_prism') {
-      this.prism.active = true;
-      this.prism.remainingMs = BALANCE.prismDurationMs;
-      this._emit('PRISM_PLACED', {
-        gx: this.prism.gx,
-        gy: this.prism.gy,
-        durationMs: BALANCE.prismDurationMs,
-      });
-    } else if (skillId === 'frost_chains') {
-      this.frostSlowMs = BALANCE.frostSlowMs;
-      for (const e of this.enemies) {
-        if (e.state !== 'dead') {
-          e.slowedMs = BALANCE.frostSlowMs;
+      } else if (skill.id === 'shadow_step') {
+        const isUnison = Boolean(this.unisonWindow && this.unisonWindow.partnerHeroId === 'ren');
+        if (isUnison) {
+          this.unisonWindow = null;
+          this.stats.unisons++;
+          this.stats.synergies++;
+          comp.charge = BALANCE.unisonChargeRefund; // Refunds 50% charge on Unison!
         }
+
+        const wasRed = target.state === 'windup' && target.telegraph?.type === 'red';
+        if (wasRed) {
+          target.telegraph = null;
+          target.state = 'stunned';
+          target.stunMs = BALANCE.shadowStepInterruptStunMs;
+          this.stats.interrupts++;
+        }
+
+        const stacks = this.getDebuffCount(target);
+        const raw =
+          BALANCE.shadowStepBaseDamage +
+          stacks * BALANCE.shadowStepPerStackDamage +
+          (wasRed ? BALANCE.shadowStepInterruptBonus : 0);
+        const dmg = Math.round(raw * overheat.dmgMult * (isUnison ? BALANCE.shadowStepUnisonMult : 1));
+
+        // Consume bleed stacks on burst (preserve Armor Break on Unison!)
+        target.bleedStacks = 0;
+        this._damageEnemy(target, dmg, { isSkill: true, isUnison });
+
+        result.unison = isUnison;
+        result.interruptedRed = wasRed;
+        result.damage = dmg;
+
+        if (isUnison) {
+          this._triggerIshtarHeal('unison');
+          this._emit('UNISON_TRIGGERED', {
+            name: 'Спиральный трамплин',
+            damage: dmg,
+            gx: target.gx,
+            gy: target.gy,
+            hitStopMs: 90,
+          });
+        } else {
+          this._emit('SKILL_CAST', {
+            skillId: skill.id,
+            heroId,
+            enemyId: target.id,
+            interruptedRed: wasRed,
+            overheated: overheat.active,
+            gx: target.gx,
+            gy: target.gy,
+            hitStopMs: wasRed ? 85 : 0,
+          });
+        }
+      } else if (skill.id === 'frost_chains') {
+        this.frostSlowMs = BALANCE.frostSlowMs;
+        for (const e of this.enemies) {
+          if (e.state !== 'dead') e.slowedMs = BALANCE.frostSlowMs;
+        }
+        const healed = Math.min(BALANCE.frostHealAmount, this.hero.maxHp - this.hero.hp);
+        this.hero.hp += healed;
+        this._emit('FROST_CHAINS', { durationMs: BALANCE.frostSlowMs, healed });
       }
-      this._emit('FROST_CHAINS', { durationMs: BALANCE.frostSlowMs });
     }
 
     this._checkFloorClear();
@@ -838,15 +857,10 @@ export class CombatEngine {
     const wasAnyCast = target.state === 'windup' && Boolean(target.telegraph);
 
     const dmg = BALANCE.impulseDamage + (wasRedCast ? BALANCE.impulseInterruptBonus : 0);
-    if (wasAnyCast) {
-      target.telegraph = null;
-    }
+    if (wasAnyCast) target.telegraph = null;
     target.state = 'stunned';
     target.stunMs = wasRedCast ? BALANCE.impulseInterruptStunMs : BALANCE.impulseStunMs;
-
-    if (wasRedCast) {
-      this.stats.interrupts++;
-    }
+    if (wasRedCast) this.stats.interrupts++;
 
     this._damageEnemy(target, dmg, { isImpulse: true });
 
@@ -914,22 +928,19 @@ export class CombatEngine {
       this.prism.remainingMs = Math.max(0, this.prism.remainingMs - dtMs);
       if (this.prism.remainingMs === 0) this.prism.active = false;
     }
-    if (this.frostSlowMs > 0) {
-      this.frostSlowMs = Math.max(0, this.frostSlowMs - dtMs);
-    }
+    if (this.frostSlowMs > 0) this.frostSlowMs = Math.max(0, this.frostSlowMs - dtMs);
     if (this.unisonWindow) {
       this.unisonWindow.remainingMs -= dtMs;
-      if (this.unisonWindow.remainingMs <= 0) {
-        this.unisonWindow = null;
-      }
+      if (this.unisonWindow.remainingMs <= 0) this.unisonWindow = null;
     }
 
     for (const comp of Object.values(this.companions)) {
       if (!comp.unlocked) continue;
       if (comp.stunMs > 0) comp.stunMs = Math.max(0, comp.stunMs - dtMs);
       if (comp.castAnimMs > 0) comp.castAnimMs = Math.max(0, comp.castAnimMs - dtMs);
-      for (const sk of comp.skills) {
-        if (sk.cdMs > 0) sk.cdMs = Math.max(0, sk.cdMs - dtMs);
+      if (comp.cdMs > 0) comp.cdMs = Math.max(0, comp.cdMs - dtMs);
+      if (comp.chargeDropFlashMs > 0) {
+        comp.chargeDropFlashMs = Math.max(0, comp.chargeDropFlashMs - dtMs);
       }
     }
 
@@ -971,9 +982,7 @@ export class CombatEngine {
 
       if (enemy.state === 'idle') {
         enemy.actionTimerMs -= enemyDt;
-        if (enemy.actionTimerMs <= 0) {
-          this._startNextEnemyMove(enemy);
-        }
+        if (enemy.actionTimerMs <= 0) this._startNextEnemyMove(enemy);
         continue;
       }
 
@@ -1008,8 +1017,7 @@ export class CombatEngine {
   _pickPurpleTargetCompanion() {
     const active = Object.values(this.companions).filter((c) => c.unlocked && c.stunMs <= 0);
     if (active.length === 0) return null;
-    const idx = Math.floor(this.rng() * active.length);
-    return active[idx];
+    return active[Math.floor(this.rng() * active.length)];
   }
 
   _startNextEnemyMove(enemy) {
@@ -1070,6 +1078,7 @@ export class CombatEngine {
       if (!isOverdrive) {
         this.hero.spiral = Math.min(100, this.hero.spiral + BALANCE.normalBlockSpiralGain);
       }
+      this._addPartyCharge(BALANCE.chargePerNormalBlock);
       outcome = 'normal_block';
     } else {
       this.stats.hitsTaken++;
@@ -1077,6 +1086,9 @@ export class CombatEngine {
       outcome = isRed ? 'red_pierce' : isPurple ? 'purple_hit' : 'hit';
       this.hero.animState = 'hurt';
       this.hero.animTimerMs = 260;
+
+      // Missing a hit slows down companion Tier 2 evolution!
+      this._penalizePartyCharge(BALANCE.chargePenaltyOnHit);
 
       if (isPurple && tel.targetAllyId && this.companions[tel.targetAllyId]) {
         const ally = this.companions[tel.targetAllyId];

@@ -1,17 +1,18 @@
 /**
- * App entrypoint for Aegis of the Spiral (Stage 2: Pixel-Art Isometric Arena,
- * 3 Companions with Passives, Synergies/Unison, Purple Backline Reflect & Interactive Tutorial).
+ * App entrypoint for Aegis of the Spiral (Full 16-bit Pixel-Art UI, Forest/Mountain Arena,
+ * Single-Slot Evolving Companion Pictograms & Interactive Tutorial).
  */
 
 import { SoundEngine } from './audio/sfx.js';
 import { BIOME_NAME, FLOOR_ENCOUNTERS } from './data/encounters.js';
-import { COMPANIONS, COMPANION_BY_ID, SKILL_BY_ID } from './data/heroes.js';
+import { COMPANIONS, COMPANION_BY_ID } from './data/heroes.js';
 import { SimulationClock } from './engine/clock.js';
 import { BALANCE, CombatEngine } from './engine/combat-engine.js';
 import { getDailySeed } from './engine/rng.js';
 import { telegram } from './platform/telegram.js';
 import { ArenaRenderer } from './render/arena-renderer.js';
 import { EffectsManager } from './render/particles.js';
+import { sharedSpriteBank } from './render/pixel-sprites.js';
 import { TutorialManager } from './ui/tutorial.js';
 
 function el(id) {
@@ -24,7 +25,9 @@ const dom = {
   biomeLabel: el('biome-label'),
   floorLabel: el('floor-label'),
   btnSound: el('btn-sound'),
+  imgSound: /** @type {HTMLImageElement} */ (el('img-sound')),
   btnPause: el('btn-pause'),
+  imgPause: /** @type {HTMLImageElement} */ (el('img-pause')),
   hpText: el('hp-text'),
   hpFill: el('hp-fill'),
   spiralText: el('spiral-text'),
@@ -40,11 +43,14 @@ const dom = {
   targetHpText: el('target-hp-text'),
   partyDock: el('party-dock'),
   btnImpulse: /** @type {HTMLButtonElement} */ (el('btn-impulse')),
+  imgImpulse: /** @type {HTMLImageElement} */ (el('img-impulse')),
   impulseSub: el('impulse-sub'),
   btnOverdrive: /** @type {HTMLButtonElement} */ (el('btn-overdrive')),
+  imgOverdrive: /** @type {HTMLImageElement} */ (el('img-overdrive')),
   overdriveSub: el('overdrive-sub'),
   btnBlock: /** @type {HTMLButtonElement} */ (el('btn-block')),
-  blockCdRing: el('block-cd-ring'),
+  imgShield: /** @type {HTMLImageElement} */ (el('img-shield')),
+  blockCdMask: el('block-cd-mask'),
   blockLabel: el('block-label'),
   blockMeta: el('block-meta'),
   tutorialBanner: el('tutorial-banner'),
@@ -80,18 +86,24 @@ let tooltipOpen = false;
 let lastFrameTime = 0;
 let floorTutorialTimer = null;
 
-/** @type {Record<string, { col: HTMLElement, passiveBtn: HTMLButtonElement, skills: Record<string, { btn: HTMLButtonElement, cdBar: HTMLElement, timer: HTMLElement }> }>} */
+/** @type {Record<string, { btn: HTMLButtonElement, iconImg: HTMLImageElement, cdCurtain: HTMLElement, cdNum: HTMLElement, tierPip: HTMLElement, chargeFill: HTMLElement, lastIconKey: string }>} */
 const partyDom = {};
 
-function formatTime(ms) {
-  const sec = Math.max(0, Math.floor(ms / 1000));
-  const m = Math.floor(sec / 60);
-  const s = String(sec % 60).padStart(2, '0');
-  return `${m}:${s}`;
+function initStaticPixelIcons() {
+  dom.imgPause.src = sharedSpriteBank.toDataUrl('icon_pause', 2);
+  dom.imgImpulse.src = sharedSpriteBank.toDataUrl('icon_impulse', 2);
+  dom.imgOverdrive.src = sharedSpriteBank.toDataUrl('icon_overdrive', 2);
+  dom.imgShield.src = sharedSpriteBank.toDataUrl('icon_shield', 3);
+  updateSoundIcon();
 }
 
 function updateSoundIcon() {
-  dom.btnSound.textContent = sfx.muted ? '🔇' : '🔊';
+  dom.imgSound.src = sharedSpriteBank.toDataUrl(sfx.muted ? 'icon_sound_off' : 'icon_sound_on', 2);
+}
+
+function formatTime(ms) {
+  const sec = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 }
 
 function setHint(html) {
@@ -102,7 +114,7 @@ function refreshClockPause() {
   clock.paused = Boolean(modalMode || tooltipOpen || tutorial.activeStep);
 }
 
-// ---------- Interactive Tutorial Spotlight ----------
+// ---------- Interactive Tutorial ----------
 function clearTutorialSpotlight() {
   for (const node of document.querySelectorAll('.tutorial-spotlight')) {
     node.classList.remove('tutorial-spotlight');
@@ -132,12 +144,16 @@ function dismissTutorialBanner() {
   refreshClockPause();
 }
 
-// ---------- Long-Press Tactical Tooltip ----------
-function openTooltip(eyebrow, title, body) {
+// ---------- Long-Press Pixel Tooltip ----------
+function openCompanionTooltip(def) {
   tooltipOpen = true;
-  dom.tooltipEyebrow.textContent = eyebrow;
-  dom.tooltipTitle.textContent = title;
-  dom.tooltipBody.textContent = body;
+  dom.tooltipEyebrow.textContent = `${def.name.toUpperCase()} · ${def.role.toUpperCase()}`;
+  dom.tooltipTitle.textContent = def.name;
+  dom.tooltipBody.innerHTML = `
+    <div class="tooltip-row"><b>1) ${def.basicSkill.name}</b><br/>${def.basicSkill.summary}</div>
+    <div class="tooltip-row"><b>2) ${def.evolvedSkill.name}</b><br/>${def.evolvedSkill.summary}</div>
+    <div class="tooltip-row"><b>ПАССИВКА · ${def.passive.name}:</b> ${def.passive.summary}</div>
+  `;
   dom.tooltipOverlay.classList.remove('hidden');
   refreshClockPause();
   telegram.haptic('selection');
@@ -149,110 +165,91 @@ function closeTooltip() {
   refreshClockPause();
 }
 
-// ---------- Companion Skill Dock Builder ----------
+// ---------- Single-Slot Pictogram Companion Dock ----------
 function buildPartyDock() {
   dom.partyDock.innerHTML = '';
 
   for (const def of COMPANIONS) {
-    const col = document.createElement('div');
-    col.className = 'companion-col';
-    col.dataset.companion = def.id;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'comp-slot-btn';
+    btn.dataset.companion = def.id;
+    btn.setAttribute('aria-label', `${def.name}: навык`);
 
-    const head = document.createElement('div');
-    head.className = 'comp-head';
+    const accentBar = document.createElement('span');
+    accentBar.className = 'comp-accent-bar';
+    accentBar.style.background = def.accent;
 
-    const nameSpan = document.createElement('span');
-    nameSpan.className = 'comp-name';
-    const dot = document.createElement('span');
-    dot.className = 'comp-dot';
-    dot.style.background = def.accent;
-    nameSpan.append(dot, document.createTextNode(def.name));
+    const tierPip = document.createElement('span');
+    tierPip.className = 'comp-tier-pip';
+    tierPip.textContent = 'I';
 
-    const passiveBtn = document.createElement('button');
-    passiveBtn.type = 'button';
-    passiveBtn.className = 'passive-pill';
-    passiveBtn.textContent = def.passive.icon;
-    passiveBtn.title = def.passive.name;
-    passiveBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      openTooltip(
-        `${def.name.toUpperCase()} · ПАССИВКА`,
-        `${def.passive.icon} ${def.passive.name}`,
-        def.passive.summary,
-      );
+    const keyTag = document.createElement('span');
+    keyTag.className = 'comp-key-tag';
+    keyTag.textContent = def.keyHint;
+
+    const iconImg = document.createElement('img');
+    iconImg.className = 'px-img comp-slot-icon';
+    iconImg.alt = '';
+    iconImg.src = sharedSpriteBank.toDataUrl(def.basicSkill.iconKey, 3);
+
+    const cdCurtain = document.createElement('span');
+    cdCurtain.className = 'comp-cd-curtain';
+    cdCurtain.style.transform = 'scaleY(0)';
+
+    const cdNum = document.createElement('span');
+    cdNum.className = 'comp-cd-num';
+
+    const chargeTrack = document.createElement('span');
+    chargeTrack.className = 'comp-charge-track';
+    const chargeFill = document.createElement('span');
+    chargeFill.className = 'comp-charge-fill';
+    chargeFill.style.width = '0%';
+    chargeTrack.append(chargeFill);
+
+    btn.append(accentBar, tierPip, keyTag, iconImg, cdCurtain, cdNum, chargeTrack);
+
+    // Tap = cast active skill (Tier 1 or evolved Tier 2); Long-press (360ms) = pixel tooltip!
+    let pressTimer = null;
+    let longPressed = false;
+
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      sfx.unlock();
+      longPressed = false;
+      pressTimer = window.setTimeout(() => {
+        longPressed = true;
+        openCompanionTooltip(def);
+      }, 360);
     });
 
-    head.append(nameSpan, passiveBtn);
-    col.append(head);
+    const cancelHold = () => {
+      if (pressTimer) {
+        window.clearTimeout(pressTimer);
+        pressTimer = null;
+      }
+    };
 
-    const lockedNote = document.createElement('div');
-    lockedNote.className = 'comp-locked-note';
-    lockedNote.textContent = `Этаж ${def.unlockFloor}`;
-    col.append(lockedNote);
+    btn.addEventListener('pointerup', (e) => {
+      e.preventDefault();
+      cancelHold();
+      if (!longPressed) {
+        handleCompanionTap(def.id);
+      }
+    });
+    btn.addEventListener('pointerleave', cancelHold);
+    btn.addEventListener('pointercancel', cancelHold);
 
-    /** @type {Record<string, any>} */
-    const skillRefs = {};
-    for (const sk of def.skills) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'comp-skill-btn';
-      btn.dataset.skill = sk.id;
-
-      const cdBar = document.createElement('span');
-      cdBar.className = 'comp-skill-cd';
-      cdBar.style.transform = 'scaleX(0)';
-
-      const main = document.createElement('span');
-      main.className = 'comp-skill-main';
-      main.textContent = `${sk.icon} ${sk.shortName}`;
-
-      const timer = document.createElement('span');
-      timer.className = 'comp-skill-timer';
-      timer.textContent = sk.keyHint;
-
-      btn.append(cdBar, main, timer);
-
-      // Tap = instant cast; Long-press (360ms) = tactical tooltip with auto-pause!
-      let pressTimer = null;
-      let longPressed = false;
-
-      btn.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        sfx.unlock();
-        longPressed = false;
-        pressTimer = window.setTimeout(() => {
-          longPressed = true;
-          openTooltip(
-            `${def.name.toUpperCase()} · КД ${(sk.cooldownMs / 1000).toFixed(0)}с · КЛАВИША ${sk.keyHint}`,
-            `${sk.icon} ${sk.name}`,
-            sk.summary,
-          );
-        }, 360);
-      });
-
-      const cancelHold = () => {
-        if (pressTimer) {
-          window.clearTimeout(pressTimer);
-          pressTimer = null;
-        }
-      };
-
-      btn.addEventListener('pointerup', (e) => {
-        e.preventDefault();
-        cancelHold();
-        if (!longPressed) {
-          handleCompanionSkill(sk.id);
-        }
-      });
-      btn.addEventListener('pointerleave', cancelHold);
-      btn.addEventListener('pointercancel', cancelHold);
-
-      col.append(btn);
-      skillRefs[sk.id] = { btn, cdBar, timer };
-    }
-
-    dom.partyDock.append(col);
-    partyDom[def.id] = { col, passiveBtn, lockedNote, skills: skillRefs };
+    dom.partyDock.append(btn);
+    partyDom[def.id] = {
+      btn,
+      iconImg,
+      cdCurtain,
+      cdNum,
+      tierPip,
+      chargeFill,
+      lastIconKey: def.basicSkill.iconKey,
+    };
   }
 }
 
@@ -261,10 +258,10 @@ function buildStatsMarkup(stats) {
   const totalDef = stats.perfectGuards + stats.normalBlocks + stats.hitsTaken;
   const perfectPct = totalDef > 0 ? Math.round((stats.perfectGuards / totalDef) * 100) : 0;
   const rows = [
-    ['Идеальных блоков', `${stats.perfectGuards} (${perfectPct}%)`],
-    ['Синергий / Unison', `${stats.synergies} / ${stats.unisons}`],
-    ['Прервано красных', String(stats.interrupts)],
-    ['Время боя', formatTime(stats.elapsedMs)],
+    ['ИДЕАЛ. БЛОКОВ', `${stats.perfectGuards} (${perfectPct}%)`],
+    ['СИНЕРГИЙ/UNISON', `${stats.synergies} / ${stats.unisons}`],
+    ['ПРЕРВАНО КРАСН.', String(stats.interrupts)],
+    ['ВРЕМЯ БОЯ', formatTime(stats.elapsedMs)],
   ];
   return rows
     .map(
@@ -286,48 +283,49 @@ function showModal(mode, opts = {}) {
   if (mode === 'start') {
     dom.chkTutorial.checked = tutorial.enabled;
     dom.modalEyebrow.textContent = `AEGIS OF THE SPIRAL · ${getDailySeed()}`;
-    dom.modalTitle.textContent = 'Щит Прорыва';
+    dom.modalTitle.textContent = 'ЩИТ ПРОРЫВА';
     dom.modalDesc.innerHTML =
-      'Изометрическая JRPG на реакцию и смекалку: парируй в окно <b>0.2 сек</b>, собирай отряд (<b>Кира</b>, <b>Рен</b>, <b>Элиас</b>) и жги комбо-синергии.';
-    dom.btnPrimary.textContent = 'Начать прорыв';
+      'Парируй в окно <b>0.2с</b>, копи заряд напарников и превращай их пиктограммы в <b>Мину, Теневой шаг и Заморозку</b>! Пропуск удара сбрасывает часть заряда.';
+    dom.btnPrimary.textContent = 'НАЧАТЬ ПРОРЫВ';
     telegram.setBackButton(null);
   } else if (mode === 'pause') {
-    dom.modalEyebrow.textContent = `ПАУЗА · ЭТАЖ ${engine.getEncounter().floor} / ${FLOOR_ENCOUNTERS.length}`;
-    dom.modalTitle.textContent = 'Передышка';
-    dom.modalDesc.innerHTML = 'Удерживай кнопку любого навыка в бою (или жми на значок пассивки) для подсказки с автопаузой.';
+    dom.modalEyebrow.textContent = `ПАУЗА · ЭТАЖ ${engine.getEncounter().floor}/${FLOOR_ENCOUNTERS.length}`;
+    dom.modalTitle.textContent = 'ПЕРЕДЫШКА';
+    dom.modalDesc.innerHTML =
+      'Удерживай любую пиктограмму напарника в бою, чтобы открыть описание обоих навыков и пассивки на паузе.';
     dom.modalStats.innerHTML = buildStatsMarkup(engine.stats);
-    dom.btnPrimary.textContent = 'Продолжить';
-    dom.btnSecondary.textContent = 'Заново с 1 этажа';
+    dom.btnPrimary.textContent = 'ПРОДОЛЖИТЬ';
+    dom.btnSecondary.textContent = 'ЗАНОВО С 1 ЭТАЖА';
     telegram.setBackButton(() => closeModalAndResume());
   } else if (mode === 'floor_clear') {
     const nextEnc = FLOOR_ENCOUNTERS[engine.floorIndex + 1];
     const joined = nextEnc?.joinedCompanion ? COMPANION_BY_ID[nextEnc.joinedCompanion] : null;
-    dom.modalEyebrow.textContent = `ПОТОЛОК ПРОБИТ · ЭТАЖ ${opts.floor}`;
-    dom.modalTitle.textContent = joined ? `К отряду идёт ${joined.name}!` : 'Этаж зачищен!';
+    dom.modalEyebrow.textContent = `ПРОХОД ОТКРЫТ · ЭТАЖ ${opts.floor}`;
+    dom.modalTitle.textContent = joined ? `+ ${joined.name.toUpperCase()} В ОТРЯД!` : 'ЭТАЖ ЗАЧИЩЕН!';
     dom.modalDesc.innerHTML = joined
-      ? `Восстановлено <b>+${BALANCE.floorHealAmount} HP</b>. На этаже ${opts.nextFloor} присоединится <b>${joined.name}</b> (${joined.role})!`
-      : `Щит пробурил проход выше! Восстановлено <b>+${BALANCE.floorHealAmount} HP</b>.`;
+      ? `Восстановлено <b>+${BALANCE.floorHealAmount} HP</b>. Присоединяется <b>${joined.name}</b> (${joined.role}) — удерживай пиктограмму для деталей!`
+      : `Отряд продвигается выше! Восстановлено <b>+${BALANCE.floorHealAmount} HP</b>.`;
     dom.modalStats.innerHTML = buildStatsMarkup(opts.stats || engine.stats);
-    dom.btnPrimary.textContent = `На этаж ${opts.nextFloor}`;
-    dom.btnSecondary.textContent = 'Заново с 1 этажа';
+    dom.btnPrimary.textContent = `НА ЭТАЖ ${opts.nextFloor}`;
+    dom.btnSecondary.textContent = 'ЗАНОВО С 1 ЭТАЖА';
     telegram.setBackButton(null);
   } else if (mode === 'victory') {
-    dom.modalEyebrow.textContent = 'ГЛУБИНЫ КОПАТЕЛЕЙ ПРОЙДЕНЫ';
-    dom.modalTitle.textContent = 'Потолок прорван!';
+    dom.modalEyebrow.textContent = 'ИЗУМРУДНЫЙ ПЕРЕВАЛ ПРОЙДЕН';
+    dom.modalTitle.textContent = 'ПОБЕДА!';
     dom.modalDesc.innerHTML =
-      '<b>Буровой Страж-01</b> повержен полным отрядом! Отличная реакция и работа с синергиями.';
+      '<b>Буровой Страж-01</b> повержен! Отличный контроль ритма и эволюции навыков отряда.';
     dom.modalStats.innerHTML = buildStatsMarkup(opts.stats || engine.stats);
-    dom.btnPrimary.textContent = 'Пройти ещё раз';
+    dom.btnPrimary.textContent = 'ПРОЙТИ ЕЩЁ РАЗ';
     dom.btnSecondary.classList.add('hidden');
     telegram.setBackButton(null);
   } else if (mode === 'defeat') {
     dom.modalEyebrow.textContent = `ПОРАЖЕНИЕ · ЭТАЖ ${opts.floor || engine.getEncounter().floor}`;
-    dom.modalTitle.textContent = 'Щит не выдержал';
+    dom.modalTitle.textContent = 'ЩИТ ПРОБИТ';
     dom.modalDesc.innerHTML =
-      'Комбинируй <b>Мину + Блок</b> для оглушения, сбивай красные касты <b>Шагом Рена</b> и замедляй босса <b>Льдом Элиаса</b>.';
+      'Не пропускай удары, чтобы быстрее заряжать <b>Мину, Шаг и Заморозку</b> напарников!';
     dom.modalStats.innerHTML = buildStatsMarkup(opts.stats || engine.stats);
-    dom.btnPrimary.textContent = 'Повторить этаж';
-    dom.btnSecondary.textContent = 'Сначала с 1 этажа';
+    dom.btnPrimary.textContent = 'ПОВТОРИТЬ ЭТАЖ';
+    dom.btnSecondary.textContent = 'СНАЧАЛА С 1 ЭТАЖА';
     telegram.setBackButton(null);
   }
 
@@ -345,12 +343,12 @@ function closeModalAndResume() {
   });
 }
 
-// ---------- Wire Combat Engine Events -> VFX, SFX, Haptics & Tutorial ----------
+// ---------- Wire Combat Engine Events ----------
 engine.onEvent((ev) => {
   switch (ev.type) {
     case 'FLOOR_LOADED':
-      dom.biomeLabel.textContent = BIOME_NAME;
-      dom.floorLabel.textContent = `Этаж ${ev.floor} / ${ev.totalFloors}`;
+      dom.biomeLabel.textContent = BIOME_NAME.toUpperCase();
+      dom.floorLabel.textContent = `ЭТАЖ ${ev.floor} / ${ev.totalFloors}`;
       setHint(ev.hint);
       fx.clear();
       if (floorTutorialTimer) {
@@ -360,17 +358,21 @@ engine.onEvent((ev) => {
       break;
 
     case 'COMBAT_START':
-      if (ev.floor === 2 && tutorial.canTrigger('kira_mine')) {
-        floorTutorialTimer = window.setTimeout(() => showTutorialStep('kira_mine'), 450);
+      if (ev.floor === 2 && tutorial.canTrigger('kira_basic')) {
+        floorTutorialTimer = window.setTimeout(() => showTutorialStep('kira_basic'), 450);
       } else if (ev.floor === 4 && tutorial.canTrigger('elias_prism')) {
         floorTutorialTimer = window.setTimeout(() => showTutorialStep('elias_prism'), 450);
       }
       break;
 
-    case 'TELEGRAPH_START':
-      if (ev.telegraphType === 'red' && engine.companions.ren?.unlocked && tutorial.canTrigger('ren_interrupt')) {
-        engine.setTarget(ev.enemyId);
-        showTutorialStep('ren_interrupt');
+    case 'COMPANION_EVOLVED':
+      fx.spawnShockwave(ev.gx, ev.gy, '#facc15', 70, 280);
+      fx.spawnBurst(ev.gx, ev.gy, 28, '#fef08a', 14, 140);
+      fx.spawnText(ev.gx, ev.gy, 68, 'НАВЫК II!', '#facc15', 1.05);
+      sfx.playUnison();
+      telegram.haptic('success');
+      if (ev.heroId === 'ren' && tutorial.canTrigger('ren_evolved')) {
+        showTutorialStep('ren_evolved');
       }
       break;
 
@@ -388,10 +390,10 @@ engine.onEvent((ev) => {
 
     case 'PERFECT_GUARD':
       clock.triggerHitStop(ev.hitStopMs);
-      fx.triggerShake(ev.isRedParry || ev.detonatedMines > 0 ? 11 : 7);
+      fx.triggerShake(ev.isRedParry || ev.detonatedMines > 0 ? 10 : 6);
       fx.triggerScreenFlash(
         ev.isPurpleReflect ? '#e879f9' : '#fef08a',
-        ev.isRedParry || ev.detonatedMines > 0 ? 0.28 : 0.17,
+        ev.isRedParry || ev.detonatedMines > 0 ? 0.28 : 0.16,
       );
       fx.spawnShockwave(
         ev.gx,
@@ -399,37 +401,37 @@ engine.onEvent((ev) => {
         ev.isPurpleReflect ? '#c084fc' : ev.isOverdrive ? '#facc15' : '#38bdf8',
         ev.isOverdrive ? 150 : 120,
       );
-      fx.spawnBurst(ev.gx, ev.gy, 26, ev.isPurpleReflect ? '#e879f9' : '#fef08a', 18, 185);
+      fx.spawnBurst(ev.gx, ev.gy, 28, ev.isPurpleReflect ? '#e879f9' : '#fef08a', 16, 180);
       fx.spawnText(
         ev.gx,
         ev.gy,
-        64,
+        70,
         ev.isRedParry
           ? 'КРАСНЫЙ ПАРИРОВАН!'
           : ev.isPurpleReflect
             ? 'ЛУЧ ОТРАЖЁН!'
             : ev.streak > 1
-              ? `ИДЕАЛЬНЫЙ ×${ev.streak}!`
+              ? `ИДЕАЛЬНЫЙ x${ev.streak}!`
               : 'ИДЕАЛЬНЫЙ БЛОК!',
         ev.isPurpleReflect ? '#f0abfc' : '#facc15',
-        ev.isRedParry ? 1.15 : 1.02,
+        ev.isRedParry ? 1.15 : 1.0,
       );
       sfx.playPerfectGuard(ev.streak, ev.isRedParry);
       telegram.haptic(ev.isRedParry || ev.isPurpleReflect ? 'success' : 'heavy');
       break;
 
     case 'SYNERGY_MINE_DETONATE':
-      fx.triggerShake(12);
+      fx.triggerShake(11);
       fx.spawnShockwave(ev.gx, ev.gy, '#fb923c', 165, 380);
-      fx.spawnBurst(ev.gx, ev.gy, 24, '#fb923c', 26, 210);
-      fx.spawnText(ev.gx, ev.gy, 72, `ДЕТОНАЦИЯ! -${ev.damage}`, '#fb923c', 1.2);
+      fx.spawnBurst(ev.gx, ev.gy, 24, '#fb923c', 24, 210);
+      fx.spawnText(ev.gx, ev.gy, 78, `ДЕТОНАЦИЯ -${ev.damage}!`, '#fb923c', 1.18);
       sfx.playSynergyBurst();
       telegram.haptic('success');
       break;
 
     case 'SYNERGY_PRISM_SPLIT':
-      fx.triggerShake(9);
-      fx.spawnBurst(ev.gx, ev.gy, 28, '#38bdf8', 22, 190);
+      fx.triggerShake(8);
+      fx.spawnBurst(ev.gx, ev.gy, 28, '#38bdf8', 20, 185);
       for (const e of engine.enemies) {
         if (e.state !== 'dead' || e.hitFlashMs > 0) {
           fx.spawnBeam(
@@ -443,49 +445,49 @@ engine.onEvent((ev) => {
           );
         }
       }
-      fx.spawnText(ev.gx, ev.gy, 68, 'ПРИЗМА ×3!', '#7dd3fc', 1.2);
+      fx.spawnText(ev.gx, ev.gy, 72, 'ПРИЗМА x3!', '#7dd3fc', 1.15);
       sfx.playSynergyBurst();
       telegram.haptic('success');
       break;
 
     case 'UNISON_TRIGGERED':
       clock.triggerHitStop(ev.hitStopMs || 90);
-      fx.triggerShake(11);
-      fx.triggerScreenFlash('#facc15', 0.28);
+      fx.triggerShake(10);
+      fx.triggerScreenFlash('#facc15', 0.26);
       fx.spawnShockwave(ev.gx, ev.gy, '#facc15', 140, 360);
-      fx.spawnBurst(ev.gx, ev.gy, 28, '#fef08a', 24, 200);
-      fx.spawnText(ev.gx, ev.gy, 74, `UNISON: ${ev.name.toUpperCase()}!`, '#fef08a', 1.15);
+      fx.spawnBurst(ev.gx, ev.gy, 28, '#fef08a', 22, 195);
+      fx.spawnText(ev.gx, ev.gy, 80, `UNISON! -${ev.damage}`, '#fef08a', 1.15);
       sfx.playUnison();
       telegram.haptic('success');
       break;
 
     case 'SKILL_CAST':
       if (ev.hitStopMs) clock.triggerHitStop(ev.hitStopMs);
-      sfx.playSkillCast(ev.skillId);
+      sfx.playSkillCast(ev.skillId === 'harpoon_shot' ? 'harpoon_drill' : ev.skillId);
       telegram.haptic(ev.interruptedRed ? 'success' : 'light');
       if (ev.interruptedRed) {
         fx.triggerShake(9);
-        fx.spawnBurst(ev.gx, ev.gy, 26, '#facc15', 20, 180);
-        fx.spawnText(ev.gx, ev.gy, 70, 'ПРЕРВАНО!', '#fef08a', 1.15);
+        fx.spawnBurst(ev.gx, ev.gy, 28, '#facc15', 18, 175);
+        fx.spawnText(ev.gx, ev.gy, 76, 'ПРЕРВАНО!', '#fef08a', 1.12);
       } else if (ev.overheated) {
-        fx.spawnText(ev.gx, ev.gy, 66, '⚡ ПЕРЕГРЕВ +45%', '#fb923c', 1.0);
+        fx.spawnText(ev.gx, ev.gy, 72, 'ПЕРЕГРЕВ +45%', '#fb923c', 1.0);
       }
-      if (ev.skillId === 'harpoon_drill') {
-        fx.spawnBeam(engine.companions.kira.gx, engine.companions.kira.gy, ev.gx, ev.gy, '#fb923c', 4, 220);
+      if (ev.skillId === 'harpoon_shot') {
+        fx.spawnBeam(engine.companions.kira.gx, engine.companions.kira.gy, ev.gx, ev.gy, '#fb923c', 4, 210);
       }
       break;
 
     case 'PRISM_PLACED':
       sfx.playSkillCast('crystal_prism');
       fx.spawnShockwave(ev.gx, ev.gy, '#38bdf8', 75, 280);
-      fx.spawnText(ev.gx, ev.gy, 58, 'ПРИЗМА', '#7dd3fc', 0.95);
+      fx.spawnText(ev.gx, ev.gy, 60, 'ПРИЗМА', '#7dd3fc', 0.95);
       telegram.haptic('light');
       break;
 
     case 'FROST_CHAINS':
       sfx.playSkillCast('frost_chains');
       fx.triggerScreenFlash('#38bdf8', 0.16);
-      fx.spawnText(2.9, 1.8, 60, '❄ ЗАМЕДЛЕНИЕ -40%', '#a5f3fc', 1.05);
+      fx.spawnText(2.9, 1.8, 66, 'ЗАМОРОЗКА -40%', '#a5f3fc', 1.05);
       telegram.haptic('medium');
       break;
 
@@ -495,8 +497,8 @@ engine.onEvent((ev) => {
       fx.spawnText(
         engine.hero.gx,
         engine.hero.gy,
-        74,
-        ev.cleansed ? `✦ +${ev.healed} HP · ОЧИЩЕНИЕ` : `✦ +${ev.healed} HP`,
+        78,
+        ev.cleansed ? `+${ev.healed} HP · ОЧИЩ.` : `+${ev.healed} HP`,
         '#4ade80',
         1.0,
       );
@@ -504,27 +506,27 @@ engine.onEvent((ev) => {
 
     case 'ALLY_STUNNED':
       fx.spawnBurst(ev.gx, ev.gy, 24, '#a855f7', 16, 140);
-      fx.spawnText(ev.gx, ev.gy, 60, `${ev.name} ОГЛУШЁН!`, '#d8b4fe', 1.0);
+      fx.spawnText(ev.gx, ev.gy, 64, `${ev.name} ОГЛУШЁН!`, '#d8b4fe', 1.0);
       telegram.haptic('error');
       break;
 
     case 'NORMAL_BLOCK':
-      fx.triggerShake(3.5);
+      fx.triggerShake(3);
       fx.spawnBurst(ev.gx, ev.gy, 24, '#38bdf8', 10, 110);
-      fx.spawnText(ev.gx, ev.gy, 56, `БЛОК -${ev.damageTaken}`, '#7dd3fc', 0.92);
+      fx.spawnText(ev.gx, ev.gy, 62, `БЛОК -${ev.damageTaken}`, '#7dd3fc', 0.92);
       sfx.playNormalBlock();
       telegram.haptic('medium');
       break;
 
     case 'HERO_HIT':
-      fx.triggerShake(ev.isRedPierce ? 12 : 7);
-      fx.triggerScreenFlash('#ef4444', ev.isRedPierce ? 0.32 : 0.18);
+      fx.triggerShake(ev.isRedPierce ? 11 : 7);
+      fx.triggerScreenFlash('#ef4444', ev.isRedPierce ? 0.3 : 0.18);
       fx.spawnBurst(ev.gx, ev.gy, 24, '#ef4444', 16, 150);
       fx.spawnText(
         ev.gx,
         ev.gy,
-        60,
-        ev.isRedPierce ? `ПРОБИТ! -${ev.damage}` : `-${ev.damage}`,
+        66,
+        ev.isRedPierce ? `ПРОБИТ -${ev.damage}` : `-${ev.damage}`,
         '#fca5a5',
         ev.isRedPierce ? 1.15 : 1.0,
       );
@@ -533,7 +535,7 @@ engine.onEvent((ev) => {
       break;
 
     case 'RED_UNBLOCKABLE_WARN':
-      fx.spawnText(engine.hero.gx, engine.hero.gy, 72, 'НЕБЛОКИРУЕМАЯ!', '#ef4444', 1.05);
+      fx.spawnText(engine.hero.gx, engine.hero.gy, 78, 'НЕБЛОКИРУЕМАЯ!', '#ef4444', 1.02);
       telegram.haptic('warning');
       break;
 
@@ -541,14 +543,14 @@ engine.onEvent((ev) => {
       clock.triggerHitStop(ev.hitStopMs);
       fx.triggerShake(ev.interruptedRed ? 10 : 6);
       fx.spawnShockwave(ev.gx, ev.gy, '#38bdf8', 110);
-      fx.spawnBurst(ev.gx, ev.gy, 26, ev.interruptedRed ? '#facc15' : '#38bdf8', 22, 180);
+      fx.spawnBurst(ev.gx, ev.gy, 26, ev.interruptedRed ? '#facc15' : '#38bdf8', 20, 175);
       fx.spawnText(
         ev.gx,
         ev.gy,
-        66,
-        ev.interruptedRed ? `ПРЕРВАНО! -${ev.damage}` : `БУР -${ev.damage}`,
+        72,
+        ev.interruptedRed ? `ПРЕРВАНО -${ev.damage}!` : `БУР -${ev.damage}`,
         ev.interruptedRed ? '#fef08a' : '#38bdf8',
-        ev.interruptedRed ? 1.18 : 1.0,
+        ev.interruptedRed ? 1.15 : 1.0,
       );
       sfx.playSpiralImpulse(ev.interruptedRed);
       telegram.haptic(ev.interruptedRed ? 'success' : 'heavy');
@@ -557,9 +559,9 @@ engine.onEvent((ev) => {
     case 'OVERDRIVE_START':
       clock.triggerHitStop(ev.hitStopMs);
       fx.triggerShake(9);
-      fx.triggerScreenFlash('#facc15', 0.28);
+      fx.triggerScreenFlash('#facc15', 0.26);
       fx.spawnShockwave(engine.hero.gx, engine.hero.gy, '#facc15', 180, 420);
-      fx.spawnText(engine.hero.gx, engine.hero.gy, 74, 'ОВЕРДРАЙВ!', '#fef08a', 1.25);
+      fx.spawnText(engine.hero.gx, engine.hero.gy, 78, 'ОВЕРДРАЙВ!', '#fef08a', 1.2);
       sfx.playOverdrive();
       telegram.haptic('success');
       break;
@@ -569,9 +571,9 @@ engine.onEvent((ev) => {
         fx.spawnText(
           ev.gx,
           ev.gy,
-          50,
+          56,
           `-${ev.amount}`,
-          ev.isBleed ? '#f87171' : ev.isCounter ? '#fde047' : '#e2e8f0',
+          ev.isBleed ? '#f87171' : ev.isCounter ? '#fde047' : '#f1f5f9',
           ev.isSplash || ev.isBleed || ev.isPassive ? 0.8 : 0.96,
         );
       }
@@ -580,12 +582,12 @@ engine.onEvent((ev) => {
     case 'BOSS_PHASE_2':
       fx.triggerShake(10);
       fx.triggerScreenFlash('#ef4444', 0.22);
-      setHint('<b>ФАЗА 2!</b> Буровой Страж бьёт серией <b>×3</b> — замедляй <b>Льдом Элиаса</b>!');
+      setHint('<b>ФАЗА 2!</b> Страж бьёт серией <b>×3</b> — заряжай <b>Заморозку Элиаса</b>!');
       telegram.haptic('warning');
       break;
 
     case 'ENEMY_DEFEATED':
-      fx.spawnBurst(ev.gx, ev.gy, 22, '#f97316', 24, 175);
+      fx.spawnBurst(ev.gx, ev.gy, 24, '#f97316', 22, 170);
       fx.spawnShockwave(ev.gx, ev.gy, '#fb923c', 85);
       break;
 
@@ -621,7 +623,7 @@ engine.onEvent((ev) => {
 function syncHud() {
   const { hero, stats } = engine;
   const hpPct = (hero.hp / hero.maxHp) * 100;
-  dom.hpText.textContent = `${hero.hp} / ${hero.maxHp}`;
+  dom.hpText.textContent = `${hero.hp}/${hero.maxHp}`;
   dom.hpFill.style.width = `${hpPct}%`;
   dom.hpFill.classList.toggle('low', hpPct <= 30);
 
@@ -636,89 +638,84 @@ function syncHud() {
   dom.spiralFill.classList.toggle('overdrive', isOverdrive);
   dom.overdriveBanner.classList.toggle('hidden', !isOverdrive);
 
-  // Unison floating banner
   const unisonActive =
-    engine.unisonWindow && engine.isSkillReady(engine.unisonWindow.partnerId);
+    engine.unisonWindow && engine.isCompanionUnisonReady(engine.unisonWindow.partnerHeroId);
   dom.unisonBanner.classList.toggle('hidden', !unisonActive);
   if (unisonActive) {
-    dom.unisonBanner.textContent = `⚡ UNISON: ${engine.unisonWindow.name.toUpperCase()}!`;
+    dom.unisonBanner.textContent = `UNISON: ${engine.unisonWindow.name.toUpperCase()}!`;
   }
 
   if (stats.currentStreak >= 2) {
-    dom.streakPill.textContent = `×${stats.currentStreak}`;
+    dom.streakPill.textContent = `x${stats.currentStreak}`;
     dom.streakPill.classList.remove('hidden');
   } else {
     dom.streakPill.classList.add('hidden');
   }
 
-  // Target intel strip
   const target = engine.getTarget();
   if (target) {
     dom.targetName.textContent = target.name;
     dom.targetHpFill.style.width = `${(target.hp / target.maxHp) * 100}%`;
-    dom.targetHpText.textContent = `${target.hp} / ${target.maxHp}`;
+    dom.targetHpText.textContent = `${target.hp}/${target.maxHp}`;
     const tags = [];
-    if (target.state === 'stunned') tags.push('★ОГЛУШ');
-    if (target.telegraph?.type === 'red') tags.push('⚠КРАСН');
-    if (target.mine) tags.push('💣');
-    if (target.armorBreakMs > 0) tags.push('🛡-40%');
-    if (target.bleedStacks > 0) tags.push(`🩸×${target.bleedStacks}`);
-    if (target.slowedMs > 0) tags.push('❄');
+    if (target.state === 'stunned') tags.push('ОГЛУШ');
+    if (target.telegraph?.type === 'red') tags.push('!КРАСН');
+    if (target.mine) tags.push('МИНА');
+    if (target.armorBreakMs > 0) tags.push('БР-40%');
+    if (target.bleedStacks > 0) tags.push(`КРВx${target.bleedStacks}`);
+    if (target.slowedMs > 0) tags.push('ЛЁД');
     dom.targetStatus.textContent = tags.join(' ');
   } else {
     dom.targetName.textContent = '—';
     dom.targetHpFill.style.width = '0%';
-    dom.targetHpText.textContent = '0 / 0';
+    dom.targetHpText.textContent = '0/0';
     dom.targetStatus.textContent = '';
   }
 
-  // Companion 3-column dock
+  // Sync 3 icon-only evolving companion buttons
   const redIncoming = engine.hasIncomingRedAttack();
   for (const def of COMPANIONS) {
-    const comp = engine.companions[def.id];
-    const refs = partyDom[def.id];
+    const info = engine.getCompanionActiveSkill(def.id);
+    const { tier, skill, comp } = info;
+    const ref = partyDom[def.id];
     const isLocked = !comp.unlocked;
     const isStunned = comp.stunMs > 0;
+    const isEvolved = !isLocked && tier === 2;
+    const ready = engine.isCompanionReady(def.id);
+    const isUnison = engine.isCompanionUnisonReady(def.id);
+    const isUrgentInterrupt = def.id === 'ren' && isEvolved && ready && redIncoming;
 
-    refs.col.classList.toggle('locked', isLocked);
-    refs.col.classList.toggle('stunned', isStunned);
-    refs.lockedNote.classList.toggle('hidden', !isLocked);
-
-    // Live passive badge state
-    if (def.id === 'kira') {
-      refs.passiveBtn.textContent = `⚡${engine.overheatCounter}/3`;
-      refs.passiveBtn.classList.toggle('charged', !isLocked && engine.overheatCounter === 2);
-    } else if (def.id === 'elias') {
-      refs.passiveBtn.textContent = `✦${engine.ishtarParryCounter}/3`;
-      refs.passiveBtn.classList.toggle('charged', !isLocked && engine.ishtarParryCounter === 2);
-    } else {
-      refs.passiveBtn.textContent = isStunned ? '★' : '🩸';
-      refs.passiveBtn.classList.toggle('charged', false);
+    // Swap pixel pictogram cleanly whenever Tier 1 <-> Tier 2 changes!
+    if (ref.lastIconKey !== skill.iconKey) {
+      ref.iconImg.src = sharedSpriteBank.toDataUrl(skill.iconKey, 3);
+      ref.lastIconKey = skill.iconKey;
     }
 
-    for (const skState of comp.skills) {
-      const sRef = refs.skills[skState.id];
-      const skDef = SKILL_BY_ID[skState.id];
-      sRef.btn.classList.toggle('hidden', isLocked);
-      if (isLocked) continue;
+    ref.btn.disabled = isLocked || !ready;
+    ref.btn.classList.toggle('locked', isLocked);
+    ref.btn.classList.toggle('stunned', isStunned);
+    ref.btn.classList.toggle('evolved', isEvolved);
+    ref.btn.classList.toggle('on-cd', !isLocked && !isStunned && !isEvolved && comp.cdMs > 0);
+    ref.btn.classList.toggle('unison-ready', isUnison);
+    ref.btn.classList.toggle('urgent-interrupt', isUrgentInterrupt);
+    ref.btn.classList.toggle('charge-drop', comp.chargeDropFlashMs > 0);
 
-      const ready = engine.isSkillReady(skState.id);
-      const isUnison = engine.isSkillUnisonHighlighted(skState.id);
-      const isUrgentInterrupt = skState.id === 'shadow_step' && ready && redIncoming;
+    ref.tierPip.textContent = isLocked ? `Э${def.unlockFloor}` : isEvolved ? 'II' : 'I';
+    ref.chargeFill.style.width = isLocked ? '0%' : `${Math.round(comp.charge)}%`;
 
-      sRef.btn.disabled = !ready;
-      sRef.btn.classList.toggle('unison-ready', isUnison);
-      sRef.btn.classList.toggle('urgent-interrupt', isUrgentInterrupt);
-
-      const cdRatio = skState.maxCdMs > 0 ? skState.cdMs / skState.maxCdMs : 0;
-      sRef.cdBar.style.transform = `scaleX(${cdRatio.toFixed(3)})`;
-      sRef.timer.textContent = isStunned
-        ? `${(comp.stunMs / 1000).toFixed(0)}с`
-        : skState.cdMs > 0
-          ? `${(skState.cdMs / 1000).toFixed(1)}`
-          : isUnison
-            ? '⚡'
-            : skDef.keyHint;
+    if (isLocked) {
+      ref.cdCurtain.style.transform = 'scaleY(0)';
+      ref.cdNum.textContent = '';
+    } else if (isStunned) {
+      ref.cdCurtain.style.transform = 'scaleY(1)';
+      ref.cdNum.textContent = `${(comp.stunMs / 1000).toFixed(1)}`;
+    } else if (!isEvolved && comp.cdMs > 0) {
+      const ratio = comp.maxCdMs > 0 ? comp.cdMs / comp.maxCdMs : 0;
+      ref.cdCurtain.style.transform = `scaleY(${ratio.toFixed(3)})`;
+      ref.cdNum.textContent = `${(comp.cdMs / 1000).toFixed(1)}`;
+    } else {
+      ref.cdCurtain.style.transform = 'scaleY(0)';
+      ref.cdNum.textContent = '';
     }
   }
 
@@ -727,10 +724,7 @@ function syncHud() {
   dom.btnImpulse.disabled = !canImpulse;
   dom.btnImpulse.classList.toggle('ready', canImpulse);
   dom.btnImpulse.classList.toggle('urgent', canImpulse && redIncoming);
-  dom.impulseSub.textContent =
-    canImpulse && redIncoming
-      ? '⚠ СБЕЙ КРАСНЫЙ КАСТ!'
-      : '50% Спирали · Сбивает красный';
+  dom.impulseSub.textContent = canImpulse && redIncoming ? '! СБИТЬ КРАСН.' : '50% · СБИТЬ';
 
   const canOverdrive =
     engine.status === 'fighting' && hero.spiral >= BALANCE.overdriveCost && !isOverdrive;
@@ -738,13 +732,13 @@ function syncHud() {
   dom.btnOverdrive.classList.toggle('ready', canOverdrive);
   dom.btnOverdrive.classList.toggle('active', isOverdrive);
   dom.overdriveSub.textContent = isOverdrive
-    ? `Активен: ${(hero.overdriveMs / 1000).toFixed(1)}с`
-    : '100% Спирали · Парирует всё';
+    ? `АКТ: ${(hero.overdriveMs / 1000).toFixed(1)}с`
+    : '100% · БУР';
 
   // Block button
   const maxCd = engine.getCurrentBlockMaxCdMs();
   const cdRatio = maxCd > 0 ? hero.blockCdMs / maxCd : 0;
-  dom.blockCdRing.style.setProperty('--cd-deg', `${Math.round(cdRatio * 360)}deg`);
+  dom.blockCdMask.style.transform = `scaleY(${cdRatio.toFixed(3)})`;
   dom.btnBlock.classList.toggle('on-cooldown', hero.blockCdMs > 0);
   dom.btnBlock.classList.toggle('overdrive', isOverdrive);
   dom.btnBlock.classList.toggle(
@@ -754,10 +748,10 @@ function syncHud() {
 
   if (hero.blockCdMs > 0) {
     dom.blockLabel.textContent = `${(hero.blockCdMs / 1000).toFixed(1)}с`;
-    dom.blockMeta.textContent = 'ОТКАТ ЩИТА';
+    dom.blockMeta.textContent = 'ОТКАТ';
   } else {
     dom.blockLabel.textContent = isOverdrive ? 'БУР-БЛОК' : 'БЛОК';
-    dom.blockMeta.textContent = isOverdrive ? 'ПАРИРУЕТ КРАСНЫЕ!' : 'SPACE · 200мс';
+    dom.blockMeta.textContent = isOverdrive ? 'ПАРИРУЕТ ВСЁ' : 'SPACE · 0.2с';
   }
 }
 
@@ -773,13 +767,13 @@ function handleBlockTrigger() {
   engine.pressBlock();
 }
 
-function handleCompanionSkill(skillId) {
+function handleCompanionTap(heroId) {
   sfx.unlock();
   if (tutorial.activeStep) {
-    if (!tutorial.completeIfMatches(`skill:${skillId}`)) return;
+    if (!tutorial.completeIfMatches(`companion:${heroId}`)) return;
     dismissTutorialBanner();
   }
-  engine.castCompanionSkill(skillId);
+  engine.castCompanion(heroId);
 }
 
 function handleImpulseTrigger() {
@@ -870,16 +864,8 @@ function bindEvents() {
     engine.restartRun();
   });
 
-  // Desktop keyboard shortcuts (Space, Q, E, 1-6, Tab, Esc)
-  const keyToSkill = {
-    Digit1: 'spiral_mine',
-    Digit2: 'harpoon_drill',
-    Digit3: 'shadow_step',
-    Digit4: 'harvest',
-    Digit5: 'crystal_prism',
-    Digit6: 'frost_chains',
-  };
-
+  // Desktop keyboard shortcuts (Space, Q, E, 1-3, Tab, Esc)
+  const keyToHero = { Digit1: 'kira', Digit2: 'ren', Digit3: 'elias' };
   window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
     if (tooltipOpen) {
@@ -894,8 +880,8 @@ function bindEvents() {
       handleImpulseTrigger();
     } else if (e.code === 'KeyE') {
       handleOverdriveTrigger();
-    } else if (keyToSkill[e.code]) {
-      handleCompanionSkill(keyToSkill[e.code]);
+    } else if (keyToHero[e.code]) {
+      handleCompanionTap(keyToHero[e.code]);
     } else if (e.code === 'Tab') {
       e.preventDefault();
       engine.cycleTarget();
@@ -928,9 +914,7 @@ function frameLoop(now) {
     engine.step(dtMs);
   });
 
-  if (!clock.paused) {
-    fx.update(rawDt);
-  }
+  if (!clock.paused) fx.update(rawDt);
 
   renderer.render(engine, clock.paused ? 0 : rawDt);
   syncHud();
@@ -951,8 +935,8 @@ function registerServiceWorker() {
 
 async function bootstrap() {
   await telegram.init();
+  initStaticPixelIcons();
   buildPartyDock();
-  updateSoundIcon();
   renderer.resize();
   bindEvents();
   showModal('start');

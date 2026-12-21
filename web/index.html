@@ -6,7 +6,7 @@
     name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
   />
-  <meta name="theme-color" content="#0b0e14" />
+  <meta name="theme-color" content="#0d1614" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Aegis of the Spiral — Щит Прорыва</title>
@@ -17,27 +17,31 @@
 </head>
 <body>
   <div id="app" class="app-shell">
-    <!-- Top HUD -->
+    <!-- Pixel Top Bar -->
     <header class="top-bar">
       <div class="floor-badge">
-        <span class="biome-tag" id="biome-label">ГЛУБИНЫ КОПАТЕЛЕЙ</span>
-        <strong class="floor-title" id="floor-label">Этаж 1 / 4</strong>
+        <span class="biome-tag" id="biome-label">ИЗУМРУДНЫЙ ПЕРЕВАЛ</span>
+        <strong class="floor-title" id="floor-label">ЭТАЖ 1 / 4</strong>
       </div>
       <div class="top-actions">
-        <button id="btn-sound" class="icon-btn" type="button" aria-label="Звук" title="Звук">🔊</button>
-        <button id="btn-pause" class="icon-btn" type="button" aria-label="Пауза" title="Пауза">⏸</button>
+        <button id="btn-sound" class="px-icon-btn" type="button" aria-label="Звук" title="Звук">
+          <img id="img-sound" class="px-img" alt="" width="24" height="24" />
+        </button>
+        <button id="btn-pause" class="px-icon-btn" type="button" aria-label="Пауза" title="Пауза">
+          <img id="img-pause" class="px-img" alt="" width="24" height="24" />
+        </button>
       </div>
     </header>
 
-    <!-- Status Bars -->
+    <!-- Pixel Segmented Status Bars -->
     <section class="status-strip" aria-label="Показатели отряда">
       <div class="meter-block">
         <div class="meter-head">
-          <span class="meter-name">HP БАСТИОНА</span>
-          <span class="meter-value" id="hp-text">110 / 110</span>
+          <span class="meter-name">HP</span>
+          <span class="meter-value" id="hp-text">110/110</span>
         </div>
-        <div class="meter-track hp-track">
-          <div id="hp-fill" class="meter-fill hp-fill" style="width: 100%"></div>
+        <div class="px-track hp-track">
+          <div id="hp-fill" class="px-fill hp-fill" style="width: 100%"></div>
         </div>
       </div>
 
@@ -45,28 +49,28 @@
         <div class="meter-head">
           <span class="meter-name">
             СПИРАЛЬ
-            <span id="streak-pill" class="streak-pill hidden">×0</span>
+            <span id="streak-pill" class="streak-pill hidden">x0</span>
           </span>
           <span class="meter-value" id="spiral-text">0%</span>
         </div>
-        <div class="meter-track spiral-track">
+        <div class="px-track spiral-track">
           <div class="spiral-mid-mark" aria-hidden="true"></div>
-          <div id="spiral-fill" class="meter-fill spiral-fill" style="width: 0%"></div>
+          <div id="spiral-fill" class="px-fill spiral-fill" style="width: 0%"></div>
         </div>
       </div>
     </section>
 
-    <!-- Isometric 2D Pixel-Art Canvas Arena -->
+    <!-- 16-bit Pixel-Art Forest & Mountain Isometric Arena -->
     <main class="arena-wrap" id="arena-wrap">
       <canvas id="arena-canvas"></canvas>
-      <div id="overdrive-banner" class="overdrive-banner hidden">ОВЕРДРАЙВ БУРА</div>
-      <div id="unison-banner" class="unison-banner hidden">⚡ UNISON ОКНО!</div>
+      <div id="overdrive-banner" class="overdrive-banner hidden">ОВЕРДРАЙВ БУРА!</div>
+      <div id="unison-banner" class="unison-banner hidden">UNISON ОКНО!</div>
       <div id="hint-toast" class="hint-toast" aria-live="polite">
         Лови <b>золотую вспышку (0.2с)</b> — <b>Идеальный блок</b> сбросит КД и ударит в ответ!
       </div>
     </main>
 
-    <!-- Target & Debuff Intel Strip -->
+    <!-- Pixel Target & Debuff Intel Strip -->
     <section class="intel-strip" id="intel-strip">
       <div class="target-info">
         <span class="target-label">ЦЕЛЬ</span>
@@ -74,87 +78,93 @@
         <span id="target-status" class="target-status"></span>
       </div>
       <div class="target-hp-mini">
-        <div class="meter-track mini-track">
-          <div id="target-hp-fill" class="meter-fill enemy-fill" style="width: 100%"></div>
+        <div class="px-track mini-track">
+          <div id="target-hp-fill" class="px-fill enemy-fill" style="width: 100%"></div>
         </div>
-        <span id="target-hp-text" class="mini-hp-text">0 / 0</span>
+        <span id="target-hp-text" class="mini-hp-text">0/0</span>
       </div>
     </section>
 
-    <!-- 3-Column Companion Skill Dock (2 active skills + live passive per companion) -->
+    <!-- Single-Row Companion Pictogram Dock (3 icon-only evolving buttons, NO text labels!) -->
     <section class="party-dock" id="party-dock" aria-label="Навыки напарников"></section>
 
-    <!-- Bottom Shieldbearer Controls Deck -->
+    <!-- Bottom Pixel Shieldbearer Controls Deck -->
     <footer class="controls-deck">
       <div class="left-skills">
-        <button id="btn-impulse" class="skill-btn impulse-btn" type="button" disabled>
+        <button id="btn-impulse" class="px-skill-btn impulse-btn" type="button" disabled aria-label="Импульс бура (50% Спирали)">
+          <img id="img-impulse" class="px-img skill-ico" alt="" width="32" height="32" />
+          <span class="skill-copy">
+            <span class="skill-title">ИМПУЛЬС</span>
+            <span class="skill-sub" id="impulse-sub">50% · СБИТЬ</span>
+          </span>
           <span class="skill-key">Q</span>
-          <span class="skill-title">Импульс бура</span>
-          <span class="skill-sub" id="impulse-sub">50% Спирали · Сбивает красный</span>
         </button>
 
-        <button id="btn-overdrive" class="skill-btn overdrive-btn" type="button" disabled>
+        <button id="btn-overdrive" class="px-skill-btn overdrive-btn" type="button" disabled aria-label="Овердрайв (100% Спирали)">
+          <img id="img-overdrive" class="px-img skill-ico" alt="" width="32" height="32" />
+          <span class="skill-copy">
+            <span class="skill-title">ОВЕРДРАЙВ</span>
+            <span class="skill-sub" id="overdrive-sub">100% · БУР</span>
+          </span>
           <span class="skill-key">E</span>
-          <span class="skill-title">Овердрайв</span>
-          <span class="skill-sub" id="overdrive-sub">100% Спирали · Парирует всё</span>
         </button>
       </div>
 
-      <button id="btn-block" class="block-btn" type="button">
-        <span class="block-cd-ring" id="block-cd-ring" aria-hidden="true"></span>
+      <button id="btn-block" class="px-block-btn" type="button" aria-label="Блок">
+        <span class="block-cd-mask" id="block-cd-mask" aria-hidden="true"></span>
         <span class="block-inner">
-          <span class="block-icon" aria-hidden="true">🛡</span>
+          <img id="img-shield" class="px-img shield-ico" alt="" width="42" height="42" />
           <span class="block-label" id="block-label">БЛОК</span>
-          <span class="block-meta" id="block-meta">SPACE · 200мс</span>
+          <span class="block-meta" id="block-meta">SPACE</span>
         </span>
       </button>
     </footer>
 
-    <!-- Interactive Tutorial Banner (non-blocking spotlight prompt) -->
+    <!-- Pixel Interactive Tutorial Banner -->
     <div id="tutorial-banner" class="tutorial-banner hidden" role="dialog" aria-live="assertive">
       <div class="tutorial-head">
         <span class="tutorial-title" id="tutorial-title">ОБУЧЕНИЕ</span>
-        <button id="btn-skip-tutorial" class="tutorial-skip-btn" type="button">Пропустить</button>
+        <button id="btn-skip-tutorial" class="tutorial-skip-btn" type="button">ПРОПУСТИТЬ</button>
       </div>
       <p class="tutorial-body" id="tutorial-body"></p>
     </div>
 
-    <!-- Tactical Pause Tooltip (long-press any skill or passive) -->
+    <!-- Pixel Tactical Pause Tooltip (long-press any pictogram) -->
     <div id="tooltip-overlay" class="tooltip-overlay hidden">
-      <div class="tooltip-card">
-        <div class="tooltip-eyebrow" id="tooltip-eyebrow">НАВЫК · ТАКТИЧЕСКАЯ ПАУЗА</div>
+      <div class="px-modal-card tooltip-card">
+        <div class="modal-eyebrow" id="tooltip-eyebrow">НАВЫК · ПАУЗА</div>
         <h3 class="tooltip-title" id="tooltip-title">Название</h3>
-        <p class="tooltip-body" id="tooltip-body"></p>
-        <button id="btn-close-tooltip" class="secondary-btn" type="button">Продолжить бой</button>
+        <div class="tooltip-body" id="tooltip-body"></div>
+        <button id="btn-close-tooltip" class="px-btn secondary-btn" type="button">ПРОДОЛЖИТЬ</button>
       </div>
     </div>
 
-    <!-- Main Overlay Modals (Start / Pause / Floor Clear / Victory / Defeat) -->
+    <!-- Pixel Main Overlay Modal -->
     <div id="overlay" class="overlay">
-      <div class="modal-card" id="modal-card">
-        <div class="modal-eyebrow" id="modal-eyebrow">AEGIS OF THE SPIRAL · ЭТАП 2</div>
-        <h1 class="modal-title" id="modal-title">Щит Прорыва</h1>
+      <div class="px-modal-card" id="modal-card">
+        <div class="modal-eyebrow" id="modal-eyebrow">AEGIS OF THE SPIRAL · 16-BIT</div>
+        <h1 class="modal-title" id="modal-title">ЩИТ ПРОРЫВА</h1>
         <p class="modal-desc" id="modal-desc">
-          Изометрическая JRPG на реакцию и смекалку: парируй в окно <b>0.2 сек</b>, собирай отряд
-          (<b>Кира</b>, <b>Рен</b>, <b>Элиас</b>) и комбинируй их навыки в <b>синергии и Unison</b>.
+          Парируй удары в окне <b>0.2 сек</b>, копи заряд напарников и превращай их базовые
+          пиктограммы в <b>Мину, Теневой шаг и Заморозку</b>!
         </p>
 
         <ul class="legend-list" id="modal-legend">
-          <li><span class="dot amber"></span><b>Янтарный</b> — блокируй или парируй (×2/×3 требует серию идеальных блоков).</li>
-          <li><span class="dot crimson"></span><b>Красный</b> — пробивает щит! Сбивай <b>Шагом Рена</b>, <b>Импульсом</b> или парируй в <b>Овердрайве</b>.</li>
-          <li><span class="dot purple"></span><b>Фиолетовый</b> — бьёт в напарника (оглушит на 5с). Идеальный блок <b>отражает луч</b> (а с Призмой — по всем!).</li>
+          <li><span class="px-dot amber"></span><span><b>Янтарный</b> — парируй ромб (×2/×3 сбрасывает КД Блока).</span></li>
+          <li><span class="px-dot crimson"></span><span><b>Красный</b> — пробивает щит! Сбивай <b>Шагом</b> или <b>Импульсом</b>.</span></li>
+          <li><span class="px-dot purple"></span><span><b>Фиолетовый</b> — бьёт в напарника. Идеальный блок <b>отражает луч</b>!</span></li>
         </ul>
 
         <label class="tutorial-toggle" id="tutorial-toggle-wrap">
           <input type="checkbox" id="chk-tutorial" checked />
-          <span>Интерактивное обучение в бою (4 подсказки)</span>
+          <span>Интерактивное обучение в бою</span>
         </label>
 
         <div class="stats-grid hidden" id="modal-stats"></div>
 
         <div class="modal-actions">
-          <button id="btn-primary" class="primary-btn" type="button">Начать прорыв</button>
-          <button id="btn-secondary" class="secondary-btn hidden" type="button">Заново с 1 этажа</button>
+          <button id="btn-primary" class="px-btn primary-btn" type="button">НАЧАТЬ ПРОРЫВ</button>
+          <button id="btn-secondary" class="px-btn secondary-btn hidden" type="button">ЗАНОВО С 1 ЭТАЖА</button>
         </div>
       </div>
     </div>

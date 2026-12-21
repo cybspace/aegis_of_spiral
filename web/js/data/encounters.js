@@ -1,34 +1,19 @@
 /**
  * Data-Driven Enemy Templates & 4-Floor Biome 1 Encounters.
- * Biome 1: Глубины Копателей (with progressive companion recruitment:
- * Floor 1 = Solo, Floor 2 = +Kira, Floor 3 = +Ren, Floor 4 = +Elias & Boss).
+ * Biome 1: Изумрудный Перевал (highland forest & mountain ridge clearing).
  */
 
-export const BIOME_NAME = 'Глубины Копателей';
-
-/**
- * @typedef {'amber' | 'red' | 'purple'} TelegraphType
- *
- * @typedef {Object} MoveDef
- * @property {string} id
- * @property {string} name
- * @property {TelegraphType} type
- * @property {number} damage
- * @property {number} windupMs
- * @property {number} hits
- * @property {number} [comboWindupMs]
- * @property {number} recoveryMs
- */
+export const BIOME_NAME = 'Изумрудный Перевал';
 
 /** @type {Record<string, any>} */
 export const ENEMY_TEMPLATES = {
   slime: {
     id: 'slime',
-    name: 'Пещерный слизень',
+    name: 'Лесной слизень',
     visual: 'slime',
     sprite: 'slime_idle',
-    maxHp: 72,
-    radius: 28,
+    maxHp: 74,
+    radius: 30,
     initialDelayMs: 1100,
     pattern: [
       {
@@ -54,11 +39,11 @@ export const ENEMY_TEMPLATES = {
 
   mole: {
     id: 'mole',
-    name: 'Крот-бурильщик',
+    name: 'Горный крот-бур',
     visual: 'mole',
     sprite: 'mole_idle',
-    maxHp: 115,
-    radius: 30,
+    maxHp: 118,
+    radius: 32,
     initialDelayMs: 1450,
     pattern: [
       {
@@ -88,8 +73,8 @@ export const ENEMY_TEMPLATES = {
     name: 'Ржавый автоматон',
     visual: 'automaton',
     sprite: 'automaton_idle',
-    maxHp: 155,
-    radius: 34,
+    maxHp: 160,
+    radius: 36,
     initialDelayMs: 1350,
     pattern: [
       {
@@ -118,8 +103,8 @@ export const ENEMY_TEMPLATES = {
     name: 'Рунический страж',
     visual: 'rune_mage',
     sprite: 'rune_mage_idle',
-    maxHp: 110,
-    radius: 30,
+    maxHp: 115,
+    radius: 32,
     initialDelayMs: 1900,
     pattern: [
       {
@@ -150,8 +135,8 @@ export const ENEMY_TEMPLATES = {
     sprite: 'boss_p1',
     spriteP2: 'boss_p2',
     isBoss: true,
-    maxHp: 340,
-    radius: 44,
+    maxHp: 350,
+    radius: 48,
     initialDelayMs: 1250,
     pattern: [
       {
@@ -201,38 +186,38 @@ export const ENEMY_TEMPLATES = {
 export const FLOOR_ENCOUNTERS = [
   {
     floor: 1,
-    title: 'Этаж 1 · Пробуждение щита',
+    title: 'Этаж 1 · Лесная поляна',
     joinedCompanion: null,
     hint: 'Лови <b>золотую вспышку (0.2с)</b> — <b>Идеальный блок</b> сбросит КД и ударит в ответ!',
-    enemies: [{ templateId: 'slime', gx: 3.2, gy: 1.75, delayOffsetMs: 0 }],
+    enemies: [{ templateId: 'slime', gx: 3.25, gy: 1.75, delayOffsetMs: 0 }],
   },
   {
     floor: 2,
-    title: 'Этаж 2 · Присоединилась Кира!',
+    title: 'Этаж 2 · Кира в строю',
     joinedCompanion: 'kira',
-    hint: 'Вешай <b>Мину Киры</b> и взрывай её <b>Идеальным блоком</b> по всем! Удерживай кнопку навыка для описания.',
+    hint: 'Бей <b>Гарпуном Киры</b> и парируй, чтобы зарядить <b>Мину</b>! Пропуск удара сбрасывает часть заряда.',
     enemies: [
       { templateId: 'mole', gx: 2.95, gy: 1.3, delayOffsetMs: 0 },
-      { templateId: 'slime', gx: 3.7, gy: 2.35, delayOffsetMs: 1400 },
+      { templateId: 'slime', gx: 3.75, gy: 2.35, delayOffsetMs: 1400 },
     ],
   },
   {
     floor: 3,
-    title: 'Этаж 3 · Присоединился Рен!',
+    title: 'Этаж 3 · Рен в строю',
     joinedCompanion: 'ren',
-    hint: '<b>Теневой шаг</b> сбивает <b>красный каст</b>! После Идеального блока лови золотой <b>UNISON</b> на Шаге!',
+    hint: 'Накопи заряд Рена до <b>Теневого шага</b>, чтобы сбивать <b>красный каст</b> и ловить <b>UNISON</b>!',
     enemies: [
       { templateId: 'automaton', gx: 2.95, gy: 1.35, delayOffsetMs: 0 },
-      { templateId: 'rune_mage', gx: 3.75, gy: 2.4, delayOffsetMs: 1600 },
+      { templateId: 'rune_mage', gx: 3.8, gy: 2.4, delayOffsetMs: 1600 },
     ],
   },
   {
     floor: 4,
-    title: 'Этаж 4 · Элиас и Страж Потолка',
+    title: 'Этаж 4 · Элиас и Страж',
     joinedCompanion: 'elias',
-    hint: 'Ставь <b>Призму</b> под Гарпун/отражение фиолетовых лучей и замедляй <b>Льдом</b> серию ×3 босса!',
+    hint: '<b>Призма Элиаса</b> расщепляет Гарпун и отражённые лучи, а на 100% заряда меняется на <b>Заморозку</b>!',
     enemies: [
-      { templateId: 'boss_drill_warden', gx: 3.0, gy: 1.5, delayOffsetMs: 0 },
+      { templateId: 'boss_drill_warden', gx: 3.05, gy: 1.5, delayOffsetMs: 0 },
       { templateId: 'rune_mage', gx: 3.85, gy: 2.55, delayOffsetMs: 2100 },
     ],
   },

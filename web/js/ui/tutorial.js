@@ -1,10 +1,8 @@
 /**
- * Interactive In-Combat Tutorial Controller.
- * Pauses combat at key first-time moments, spotlights the exact target button,
- * and seamlessly executes the action the moment the player taps it.
+ * Interactive In-Combat Tutorial Controller (Pixel-Art Single-Slot Evolving Skills).
  */
 
-const STORAGE_KEY = 'aegis_tutorial_done_v1';
+const STORAGE_KEY = 'aegis_tutorial_done_v2';
 
 export const TUTORIAL_STEPS = {
   perfect_guard: {
@@ -12,28 +10,28 @@ export const TUTORIAL_STEPS = {
     actionType: 'block',
     targetSelector: '#btn-block',
     title: 'ОБУЧЕНИЕ 1/4 · ИДЕАЛЬНЫЙ БЛОК',
-    body: 'Кольцо вспыхнуло золотым (0.2с)! Жми <b>БЛОК</b> прямо сейчас — получишь 0 урона, сброс КД и ответную волну!',
+    body: 'Ромб вспыхнул золотым (0.2с)! Жми <b>БЛОК</b> прямо сейчас: 0 урона, сброс КД, ударная волна и заряд напарников!',
   },
-  kira_mine: {
-    id: 'kira_mine',
-    actionType: 'skill:spiral_mine',
-    targetSelector: '[data-skill="spiral_mine"]',
-    title: 'ОБУЧЕНИЕ 2/4 · КИРА И ДЕТОНАЦИЯ',
-    body: 'К отряду присоединилась <b>Кира</b>! Жми <b>Мина</b>, а потом поймай Идеальный блок — ударная волна взорвёт мину по ВСЕМ врагам с оглушением!',
+  kira_basic: {
+    id: 'kira_basic',
+    actionType: 'companion:kira',
+    targetSelector: '[data-companion="kira"]',
+    title: 'ОБУЧЕНИЕ 2/4 · ЗАРЯД И СМЕНА СКИЛЛА',
+    body: 'У <b>Киры</b> 1 пиктограмма: сейчас это <b>Гарпун</b>. Жми его и парируй — на 100% шкалы снизу иконка сменится на <b>Спиральную мину</b>! Пропуск удара сбрасывает заряд.',
   },
-  ren_interrupt: {
-    id: 'ren_interrupt',
-    actionType: 'skill:shadow_step',
-    targetSelector: '[data-skill="shadow_step"]',
-    title: 'ОБУЧЕНИЕ 3/4 · ПРЕРЫВАНИЕ КРАСНОГО',
-    body: 'Автоматон заряжает <b>КРАСНЫЙ удар</b> (пробивает щит!). Жми <b>Шаг</b> Рена, чтобы сбить каст и повесить кровотечение!',
+  ren_evolved: {
+    id: 'ren_evolved',
+    actionType: 'companion:ren',
+    targetSelector: '[data-companion="ren"]',
+    title: 'ОБУЧЕНИЕ 3/4 · ТЕНЕВОЙ ШАГ РЕНА',
+    body: 'Заряд <b>Рена</b> полон — пиктограмма сменилась на <b>Теневой шаг</b>! Он сбивает <b>красные</b> касты, взрывает кровотечение и даёт <b>UNISON</b> после Идеального блока!',
   },
   elias_prism: {
     id: 'elias_prism',
-    actionType: 'skill:crystal_prism',
-    targetSelector: '[data-skill="crystal_prism"]',
-    title: 'ОБУЧЕНИЕ 4/4 · ПРИЗМА ЭЛИАСА',
-    body: '<b>Элиас</b> в строю! Нажми <b>Призма</b> — следующий Гарпун Киры или отражённый фиолетовый луч расщепится по всем врагам!',
+    actionType: 'companion:elias',
+    targetSelector: '[data-companion="elias"]',
+    title: 'ОБУЧЕНИЕ 4/4 · ПРИЗМА И ЗАМОРОЗКА',
+    body: '<b>Элиас</b> ставит <b>Призму</b> (расщепляет Гарпун и отражённые лучи по всем!), а на 100% заряда пиктограмма меняется на <b>Ледяные оковы</b>!',
   },
 };
 
@@ -91,10 +89,6 @@ export class TutorialManager {
     return step;
   }
 
-  /**
-   * Check whether a player action satisfies the active tutorial step.
-   * @param {string} actionType e.g. 'block' or 'skill:spiral_mine'
-   */
   completeIfMatches(actionType) {
     if (!this.activeStep) return false;
     if (this.activeStep.actionType !== actionType) return false;
