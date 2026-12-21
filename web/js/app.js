@@ -282,7 +282,7 @@ function showModal(mode, opts = {}) {
 
   if (mode === 'start') {
     dom.chkTutorial.checked = tutorial.enabled;
-    dom.modalEyebrow.textContent = `AEGIS OF THE SPIRAL · ${getDailySeed()}`;
+    dom.modalEyebrow.textContent = `AEGIS v0.3 · ${getDailySeed()}`;
     dom.modalTitle.textContent = 'ЩИТ ПРОРЫВА';
     dom.modalDesc.innerHTML =
       'Парируй в окно <b>0.2с</b>, копи заряд напарников и превращай их пиктограммы в <b>Мину, Теневой шаг и Заморозку</b>! Пропуск удара сбрасывает часть заряда.';
@@ -924,6 +924,13 @@ function frameLoop(now) {
 
 function registerServiceWorker() {
   if ('serviceWorker' in navigator) {
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (reloading) return;
+      reloading = true;
+      window.location.reload();
+    });
+
     window.addEventListener('load', () => {
       navigator.serviceWorker
         .register('./sw.js', { updateViaCache: 'none' })

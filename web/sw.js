@@ -6,8 +6,8 @@
  * - Strict bypass for non-GET and cross-origin requests (GAS / telegram.org).
  */
 
-const CACHE_NAME = 'aegis-spiral-v3';
-const NETWORK_TIMEOUT_MS = 2500;
+const CACHE_NAME = 'aegis-spiral-v4';
+const NETWORK_TIMEOUT_MS = 4500;
 
 const PRECACHE_ASSETS = [
   './',
@@ -38,7 +38,7 @@ self.addEventListener('install', (event) => {
     caches.open(CACHE_NAME).then((cache) =>
       Promise.all(
         PRECACHE_ASSETS.map((url) =>
-          fetch(url, { cache: 'no-cache' })
+          fetch(url, { cache: 'reload' })
             .then((res) => (res.ok ? cache.put(url, res) : null))
             .catch(() => null),
         ),
@@ -62,7 +62,8 @@ self.addEventListener('activate', (event) => {
 function fetchWithTimeout(req, timeoutMs) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('SW_TIMEOUT')), timeoutMs);
-    fetch(req, { cache: 'no-cache' })
+    const url = typeof req === 'string' ? req : req.url;
+    fetch(url, { cache: 'reload' })
       .then((res) => {
         clearTimeout(timer);
         resolve(res);
