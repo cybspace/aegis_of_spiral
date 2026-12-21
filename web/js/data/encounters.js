@@ -193,9 +193,9 @@ export const FLOOR_ENCOUNTERS = [
   },
   {
     floor: 2,
-    title: 'Этаж 2 · Кира в строю',
-    joinedCompanion: 'kira',
-    hint: 'Бей <b>Гарпуном Киры</b> и парируй, чтобы зарядить <b>Мину</b>! Пропуск удара сбрасывает часть заряда.',
+    title: 'Этаж 2 · Боковой грот / Подъём',
+    joinedCompanion: 'lira',
+    hint: 'Бей <b>стрелами Лиры</b> и парируй, чтобы зарядить <b>Взрывную мину</b>! Пропуск удара сбрасывает заряд.',
     enemies: [
       { templateId: 'mole', gx: 2.95, gy: 1.3, delayOffsetMs: 0 },
       { templateId: 'slime', gx: 3.75, gy: 2.35, delayOffsetMs: 1400 },

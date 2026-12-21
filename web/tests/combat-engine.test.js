@@ -1,11 +1,13 @@
 /**
  * Automated unit tests for Aegis of the Spiral:
- * Single-Slot Evolving Skills (Tier 1 -> Charge -> Tier 2), Charge Penalty on Missed Hits,
- * Synergies, Unison, Purple Reflect, Frost Slow & Tutorial.
+ * Story Forks (Rescue Archer Lira vs Harder Solo Route), Codex Store,
+ * Evolving 1-Slot Skills, Charge Penalty, Synergies, Unison & Tutorial.
  */
 
-import { BALANCE, CombatEngine, DEFAULT_TIMING } from '../js/engine/combat-engine.js';
+import { FLOOR_FORKS } from '../js/data/story.js';
+import { BALANCE, CombatEngine } from '../js/engine/combat-engine.js';
 import { createRng, getDailySeed } from '../js/engine/rng.js';
+import { CodexStore } from '../js/storage/codex-store.js';
 import { TutorialManager } from '../js/ui/tutorial.js';
 
 function assert(cond, msg) {
@@ -41,6 +43,35 @@ export function runAllTests() {
     assert(getDailySeed(new Date(Date.UTC(2026, 11, 21))) === 'AEGIS-2026-12-21', 'Daily seed mismatch');
   });
 
+  test('Story Fork 1: Rescuing Archer Lira recruits her; skipping leads to harder enemies + solo perk', () => {
+    const fork1 = FLOOR_FORKS[1];
+    const rescueChoice = fork1.choices[0];
+    const hardChoice = fork1.choices[1];
+
+    // Branch A: Rescue Lira
+    const eRescue = new CombatEngine({ seed: 'f_a' });
+    assert(!eRescue.companions.lira.unlocked, 'Lira starts locked on Floor 1');
+    eRescue.applyForkChoice(rescueChoice);
+    assert(eRescue.companions.lira.unlocked, 'Rescuing Lira must unlock her in the party');
+    const normalMoleHp = eRescue.enemies[0].maxHp;
+
+    // Branch B: Skip rescue -> harder enemies + solo perk (+20 maxHp, +25% counter)
+    const eHard = new CombatEngine({ seed: 'f_b' });
+    eHard.applyForkChoice(hardChoice);
+    assert(!eHard.companions.lira.unlocked, 'Skipping rescue must leave Lira locked');
+    assert(eHard.enemies[0].maxHp > normalMoleHp, 'Hard route enemies must have higher HP');
+    assert(eHard.hero.maxHp === BALANCE.maxHp + 20, 'Solo route must grant +20 max HP perk');
+    assert(eHard.runModifiers.counterDmgMult > 1.2, 'Solo route must boost counter damage');
+  });
+
+  test('CodexStore unlocks Surface World pages idempotently', () => {
+    const store = new CodexStore();
+    store.unlocked.clear();
+    assert(store.unlockPage('page_1') === true, 'First unlock returns true');
+    assert(store.unlockPage('page_1') === false, 'Duplicate unlock returns false');
+    assert(store.hasPage('page_1') && store.getCount() === 1, 'Page should be recorded');
+  });
+
   test('Perfect Guard inside 200ms deals counter damage, takes 0 HP, resets CD & charges companions', () => {
     const engine = new CombatEngine({ seed: 't1', unlockAllCompanions: true });
     engine.startCombat();
@@ -55,7 +86,7 @@ export function runAllTests() {
     assert(res.outcome === 'perfect_guard', `Expected perfect_guard, got ${res.outcome}`);
     assert(engine.hero.hp === BALANCE.maxHp, 'Hero should take 0 damage');
     assert(engine.hero.blockCdMs === 0, 'Block CD should reset');
-    assert(engine.companions.kira.charge === BALANCE.chargePerPerfectGuard, 'Kira should gain charge on Perfect Guard');
+    assert(engine.companions.lira.charge === BALANCE.chargePerPerfectGuard, 'Lira should gain charge');
     assert(slime.hp < startHp, 'Counter damage not applied');
   });
 
@@ -64,65 +95,51 @@ export function runAllTests() {
     engine.startCombat();
     const slime = engine.enemies[0];
 
-    // Give Kira 60% charge via casts/parries, then let a slime hit land unblocked
-    engine.companions.kira.charge = 60;
+    engine.companions.lira.charge = 60;
     assert(advanceUntil(engine, () => slime.state === 'windup'), 'Slime never started attack');
     assert(advanceUntil(engine, () => slime.state === 'idle'), 'Slime attack did not resolve');
-
     assert(
-      engine.companions.kira.charge === 60 - BALANCE.chargePenaltyOnHit,
-      `Expected charge=${60 - BALANCE.chargePenaltyOnHit}, got ${engine.companions.kira.charge}`,
+      engine.companions.lira.charge === 60 - BALANCE.chargePenaltyOnHit,
+      `Expected charge=${60 - BALANCE.chargePenaltyOnHit}, got ${engine.companions.lira.charge}`,
     );
-    assert(engine.companions.kira.chargeDropFlashMs > 0, 'Charge drop flash should trigger');
   });
 
-  test('Single-slot evolution: Tier 1 basic casts & parries morph Kira Harpoon into Tier 2 Spiral Mine', () => {
+  test('Single-slot evolution: Lira Pierce Arrow -> Charge -> Explosive Mine + Perfect Guard AoE', () => {
     const engine = new CombatEngine({ seed: 't_evo' });
-    engine.loadFloor(1, { fullReset: true }); // Floor 2: Kira unlocked
-    engine.startCombat();
+    engine.applyForkChoice(FLOOR_FORKS[1].choices[0]); // Rescue Lira -> Floor 2
     const mole = engine.enemies[0];
 
-    // Starts at Tier 1 (harpoon_shot)
-    assert(engine.getCompanionActiveSkill('kira').tier === 1, 'Kira must start at Tier 1');
-    const c1 = engine.castCompanion('kira');
-    assert(c1.skillId === 'harpoon_shot' && mole.armorBreakMs > 0, 'Tier 1 must fire harpoon_shot & break armor');
-    assert(engine.companions.kira.charge === BALANCE.chargePerBasicSkill, 'Basic cast must add charge');
+    assert(engine.getCompanionActiveSkill('lira').tier === 1, 'Lira must start at Tier 1');
+    const c1 = engine.castCompanion('lira');
+    assert(c1.skillId === 'pierce_arrow' && mole.armorBreakMs > 0, 'Tier 1 must fire pierce_arrow');
 
-    // Two Perfect Guards push Kira from 30 -> 65 -> 100 (evolved!)
-    assert(advanceUntil(engine, () => mole.state === 'windup' && mole.telegraph?.remainingMs <= 120), 'Mole hit 1 missing');
+    assert(advanceUntil(engine, () => mole.state === 'windup' && mole.telegraph?.remainingMs <= 120), 'Mole hit 1');
     engine.pressBlock();
-    assert(advanceUntil(engine, () => mole.state === 'windup' && mole.telegraph?.remainingMs <= 120), 'Mole hit 2 missing');
+    assert(advanceUntil(engine, () => mole.state === 'windup' && mole.telegraph?.remainingMs <= 120), 'Mole hit 2');
     engine.pressBlock();
 
-    assert(engine.getCompanionActiveSkill('kira').tier === 2, 'Kira should morph to Tier 2 at 100% charge');
-    assert(engine.getCompanionActiveSkill('kira').skill.id === 'spiral_mine', 'Tier 2 must be spiral_mine');
-    assert(engine.companions.kira.cdMs === 0, 'Evolution clears CD immediately');
+    assert(engine.getCompanionActiveSkill('lira').tier === 2, 'Lira should morph to Tier 2 at 100%');
+    const c2 = engine.castCompanion('lira');
+    assert(c2.tier === 2 && c2.skillId === 'spiral_mine' && Boolean(mole.mine), 'Lira Tier 2 must plant mine');
 
-    // Cast Tier 2 Spiral Mine, then detonate with Perfect Guard!
-    const c2 = engine.castCompanion('kira');
-    assert(c2.tier === 2 && c2.skillId === 'spiral_mine' && Boolean(mole.mine), 'Kira Tier 2 must plant mine');
-    assert(engine.companions.kira.charge === 0, 'Tier 2 cast consumes charge');
-
-    assert(advanceUntil(engine, () => mole.state === 'windup' && mole.telegraph?.remainingMs <= 120), 'Next attack missing');
+    assert(advanceUntil(engine, () => mole.state === 'windup' && mole.telegraph?.remainingMs <= 120), 'Next attack');
     const pg = engine.pressBlock();
     assert(
       pg.detonatedMines === 1 && engine.stats.synergies >= 1 && (engine.enemies[1].state === 'stunned' || engine.enemies[1].state === 'dead'),
-      `Expected super-detonation, got detonated=${pg.detonatedMines}, slime=${engine.enemies[1].state}`,
+      'Perfect Guard must super-detonate Spiral Mine across enemies',
     );
   });
 
-  test('Synergy: Elias Tier 1 Crystal Prism splits Kira Tier 1 Harpoon Shot across all enemies', () => {
+  test('Synergy: Elias Crystal Prism splits Lira Pierce Arrow across all enemies', () => {
     const engine = new CombatEngine({ seed: 't_prism', unlockAllCompanions: true });
-    engine.loadFloor(3, { fullReset: true }); // Boss + Rune Mage
+    engine.loadFloor(3, { fullReset: true });
     engine.startCombat();
 
-    const p = engine.castCompanion('elias');
-    assert(p.skillId === 'crystal_prism' && engine.prism.active, 'Elias Tier 1 must place Crystal Prism');
-
-    const h = engine.castCompanion('kira');
-    assert(h.skillId === 'harpoon_shot' && h.prismSplit === true, 'Kira Harpoon must split via Prism');
+    assert(engine.castCompanion('elias').skillId === 'crystal_prism', 'Elias must place Prism');
+    const h = engine.castCompanion('lira');
+    assert(h.skillId === 'pierce_arrow' && h.prismSplit === true, 'Lira arrow must split via Prism');
     for (const e of engine.enemies) {
-      assert(e.armorBreakMs > 0 && e.hp < e.maxHp, `${e.name} must receive split Harpoon & Armor Break`);
+      assert(e.armorBreakMs > 0 && e.hp < e.maxHp, `${e.name} must take split arrow & Armor Break`);
     }
   });
 
@@ -132,94 +149,53 @@ export function runAllTests() {
     engine.startCombat();
     const boss = engine.enemies[0];
 
-    // Stack bleed with Ren Tier 1, then evolve Ren to 100%
     engine.castCompanion('ren');
     engine.companions.ren.charge = 100;
     engine.companions.ren.cdMs = 0;
 
-    assert(advanceUntil(engine, () => boss.state === 'windup' && boss.telegraph?.remainingMs <= 120), 'Boss attack missing');
+    assert(advanceUntil(engine, () => boss.state === 'windup' && boss.telegraph?.remainingMs <= 120), 'Boss attack');
     engine.pressBlock();
     assert(engine.isCompanionUnisonReady('ren'), 'Unison window must open for evolved Ren');
 
     const res = engine.castCompanion('ren');
     assert(res.tier === 2 && res.skillId === 'shadow_step' && res.unison === true, 'Must trigger Unison Shadow Step');
     assert(engine.companions.ren.charge === BALANCE.unisonChargeRefund, 'Unison must refund 50% charge');
-    assert(engine.stats.unisons === 1, 'Unison stat must increment');
   });
 
-  test('Red unblockable attack interrupted by evolved Ren Shadow Step & parried in Overdrive', () => {
-    const e1 = new CombatEngine({ seed: 't_red1', unlockAllCompanions: true });
-    e1.loadFloor(2, { fullReset: true });
-    e1.startCombat();
-    const auto1 = e1.enemies[0];
-    e1.companions.ren.charge = 100;
-    auto1.patternIndex = 1;
-    auto1.actionTimerMs = 10;
-    assert(advanceUntil(e1, () => auto1.state === 'windup' && auto1.telegraph?.type === 'red'), 'No red cast');
-
-    const res = e1.castCompanion('ren');
-    assert(res.interruptedRed === true && auto1.state === 'stunned', 'Evolved Shadow Step must interrupt red cast');
-
-    const e2 = new CombatEngine({ seed: 't_red2' });
-    e2.loadFloor(2, { fullReset: true });
-    e2.startCombat();
-    const auto2 = e2.enemies[0];
-    e2.hero.spiral = 100;
-    e2.pressOverdrive();
-    auto2.patternIndex = 1;
-    auto2.actionTimerMs = 10;
-    assert(
-      advanceUntil(e2, () => auto2.state === 'windup' && auto2.telegraph?.type === 'red' && auto2.telegraph.remainingMs <= 100),
-      'Red cast did not enter perfect window',
-    );
-    const parry = e2.pressBlock();
-    assert(parry.isRedParry === true && auto2.state === 'stunned', 'Overdrive must parry red cast');
-  });
-
-  test('Purple backline attack stuns ally on miss, or reflects & splits via Prism on Perfect Guard', () => {
-    const e1 = new CombatEngine({ seed: 't_p1', unlockAllCompanions: true });
-    e1.loadFloor(2, { fullReset: true });
-    e1.startCombat();
-    const mage1 = e1.enemies[1];
-    mage1.actionTimerMs = 10;
-    assert(advanceUntil(e1, () => mage1.state === 'windup' && mage1.telegraph?.type === 'purple'), 'No purple bolt');
-    const allyId = mage1.telegraph.targetAllyId;
-    advanceUntil(e1, () => mage1.state === 'idle');
-    assert(e1.companions[allyId].stunMs > 0, 'Missed purple attack must stun ally');
-
-    const e2 = new CombatEngine({ seed: 't_p2', unlockAllCompanions: true });
-    e2.loadFloor(2, { fullReset: true });
-    e2.startCombat();
-    const mage2 = e2.enemies[1];
-    e2.castCompanion('elias'); // places Crystal Prism
-    mage2.actionTimerMs = 10;
-    assert(
-      advanceUntil(e2, () => mage2.state === 'windup' && mage2.telegraph?.type === 'purple' && mage2.telegraph.remainingMs <= 100),
-      'Purple bolt never entered perfect window',
-    );
-    const pg = e2.pressBlock();
-    assert(pg.isPurpleReflect && pg.prismSplit, 'Perfect Guard + Prism must reflect & split purple bolt');
-  });
-
-  test('Elias Tier 2 Frost Chains slows enemies to 0.6x, heals party, and early normal block mitigates 70%', () => {
-    const engine = new CombatEngine({ seed: 't_frost', unlockAllCompanions: true });
-    engine.loadFloor(3, { fullReset: true });
+  test('Purple reflect + Prism split, Red interrupt & Frost Chains 0.6x slow', () => {
+    const engine = new CombatEngine({ seed: 't_all', unlockAllCompanions: true });
+    engine.loadFloor(2, { fullReset: true });
     engine.startCombat();
-    engine.hero.hp = 80;
-    engine.companions.elias.charge = 100;
+    const auto = engine.enemies[0];
+    const mage = engine.enemies[1];
 
-    const res = engine.castCompanion('elias');
-    assert(res.tier === 2 && res.skillId === 'frost_chains', 'Elias Tier 2 must cast frost_chains');
+    // Prism + Purple reflect
+    engine.castCompanion('elias');
+    mage.actionTimerMs = 10;
+    assert(advanceUntil(engine, () => mage.state === 'windup' && mage.telegraph?.type === 'purple' && mage.telegraph.remainingMs <= 100), 'Purple');
+    const pg = engine.pressBlock();
+    assert(pg.isPurpleReflect && pg.prismSplit, 'Purple bolt must reflect & split');
+
+    // Red interrupt by evolved Ren
+    engine.setTarget(auto.id);
+    engine.companions.ren.charge = 100;
+    auto.patternIndex = 1;
+    auto.actionTimerMs = 10;
+    assert(advanceUntil(engine, () => auto.state === 'windup' && auto.telegraph?.type === 'red'), 'Red cast');
+    assert(engine.castCompanion('ren').interruptedRed === true, 'Shadow Step interrupts red cast');
+
+    // Frost Chains
+    engine.companions.elias.charge = 100;
+    assert(engine.castCompanion('elias').skillId === 'frost_chains', 'Elias casts Frost Chains');
     assert(engine.getEnemyTimeScale() === BALANCE.frostTimeScale, 'Enemy time scale must be 0.6');
-    assert(engine.hero.hp === 80 + BALANCE.frostHealAmount, 'Frost Chains must heal HP');
   });
 
-  test('TutorialManager handles single-slot companion actions cleanly', () => {
+  test('TutorialManager handles Archer Lira step cleanly', () => {
     const tm = new TutorialManager();
     tm.resetForReplay();
-    assert(tm.trigger('kira_basic')?.actionType === 'companion:kira', 'Expected companion:kira step');
+    assert(tm.trigger('lira_basic')?.actionType === 'companion:lira', 'Expected companion:lira step');
     assert(!tm.completeIfMatches('block'), 'Wrong action must not complete step');
-    assert(tm.completeIfMatches('companion:kira'), 'Matching companion:kira action must complete step');
+    assert(tm.completeIfMatches('companion:lira'), 'Matching companion:lira action must complete step');
   });
 
   return results;

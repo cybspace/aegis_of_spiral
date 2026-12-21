@@ -24,6 +24,10 @@
         <strong class="floor-title" id="floor-label">ЭТАЖ 1 / 4</strong>
       </div>
       <div class="top-actions">
+        <button id="btn-codex" class="px-icon-btn codex-btn" type="button" aria-label="Дневник" title="Найденные страницы">
+          <img id="img-codex" class="px-img" alt="" width="22" height="22" />
+          <span id="codex-count" class="codex-badge">0/5</span>
+        </button>
         <button id="btn-sound" class="px-icon-btn" type="button" aria-label="Звук" title="Звук">
           <img id="img-sound" class="px-img" alt="" width="24" height="24" />
         </button>
@@ -85,7 +89,7 @@
       </div>
     </section>
 
-    <!-- Single-Row Companion Pictogram Dock (3 icon-only evolving buttons, NO text labels!) -->
+    <!-- Single-Row Companion Pictogram Dock (3 icon-only evolving buttons) -->
     <section class="party-dock" id="party-dock" aria-label="Навыки напарников"></section>
 
     <!-- Bottom Pixel Shieldbearer Controls Deck -->
@@ -129,7 +133,7 @@
       <p class="tutorial-body" id="tutorial-body"></p>
     </div>
 
-    <!-- Pixel Tactical Pause Tooltip (long-press any pictogram) -->
+    <!-- Pixel Tactical Pause Tooltip / Codex Journal Overlay -->
     <div id="tooltip-overlay" class="tooltip-overlay hidden">
       <div class="px-modal-card tooltip-card">
         <div class="modal-eyebrow" id="tooltip-eyebrow">НАВЫК · ПАУЗА</div>
@@ -139,15 +143,29 @@
       </div>
     </div>
 
-    <!-- Pixel Main Overlay Modal -->
+    <!-- Pixel Main Overlay Modal (Prologue / Start / Fork Choice / Pause / Victory / Defeat) -->
     <div id="overlay" class="overlay">
       <div class="px-modal-card" id="modal-card">
-        <div class="modal-eyebrow" id="modal-eyebrow">AEGIS OF THE SPIRAL · 16-BIT</div>
+        <div class="prologue-art hidden" id="prologue-art">
+          <img id="img-prologue" class="px-img" alt="" width="56" height="56" />
+          <div class="prologue-dots" id="prologue-dots"></div>
+        </div>
+
+        <div class="modal-eyebrow" id="modal-eyebrow">AEGIS v0.4</div>
         <h1 class="modal-title" id="modal-title">ЩИТ ПРОРЫВА</h1>
-        <p class="modal-desc" id="modal-desc">
-          Парируй удары в окне <b>0.2 сек</b>, копи заряд напарников и превращай их базовые
-          пиктограммы в <b>Мину, Теневой шаг и Заморозку</b>!
-        </p>
+        <p class="modal-desc" id="modal-desc"></p>
+
+        <!-- Parchment card when a strange Surface World Codex page is discovered -->
+        <div class="parchment-card hidden" id="found-page-card">
+          <div class="parchment-head">
+            <span class="parchment-tag" id="found-page-num">СТР. 07</span>
+            <strong id="found-page-title">ОБРЫВОК О НЕБЕ</strong>
+          </div>
+          <p class="parchment-text" id="found-page-text"></p>
+        </div>
+
+        <!-- Branching Fork Choices (2 selectable path cards) -->
+        <div class="fork-choices hidden" id="fork-choices"></div>
 
         <ul class="legend-list" id="modal-legend">
           <li><span class="px-dot amber"></span><span><b>Янтарный</b> — парируй ромб (×2/×3 сбрасывает КД Блока).</span></li>
@@ -162,9 +180,9 @@
 
         <div class="stats-grid hidden" id="modal-stats"></div>
 
-        <div class="modal-actions">
+        <div class="modal-actions" id="modal-actions">
           <button id="btn-primary" class="px-btn primary-btn" type="button">НАЧАТЬ ПРОРЫВ</button>
-          <button id="btn-secondary" class="px-btn secondary-btn hidden" type="button">ЗАНОВО С 1 ЭТАЖА</button>
+          <button id="btn-secondary" class="px-btn secondary-btn hidden" type="button">ПРОЛОГ</button>
         </div>
       </div>
     </div>

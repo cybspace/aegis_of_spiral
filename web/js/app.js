@@ -1,11 +1,15 @@
 /**
- * App entrypoint for Aegis of the Spiral (Full 16-bit Pixel-Art UI, Forest/Mountain Arena,
- * Single-Slot Evolving Companion Pictograms & Interactive Tutorial).
+ * App entrypoint for Aegis of the Spiral:
+ * - Pixel Prologue Lore (underground village & first day entering the Tower)
+ * - Branching Floor Forks (Archer Lira's rescue note vs harder ascent + perks)
+ * - Mysterious Surface World Codex Pages persisted across runs
+ * - 16-bit Pixel-Art Forest/Mountain Arena & Evolving Single-Slot Companion Pictograms
  */
 
 import { SoundEngine } from './audio/sfx.js';
 import { BIOME_NAME, FLOOR_ENCOUNTERS } from './data/encounters.js';
-import { COMPANIONS, COMPANION_BY_ID } from './data/heroes.js';
+import { COMPANIONS } from './data/heroes.js';
+import { CODEX_ORDER, CODEX_PAGES, FLOOR_FORKS, PROLOGUE_SLIDES } from './data/story.js';
 import { SimulationClock } from './engine/clock.js';
 import { BALANCE, CombatEngine } from './engine/combat-engine.js';
 import { getDailySeed } from './engine/rng.js';
@@ -13,6 +17,7 @@ import { telegram } from './platform/telegram.js';
 import { ArenaRenderer } from './render/arena-renderer.js';
 import { EffectsManager } from './render/particles.js';
 import { sharedSpriteBank } from './render/pixel-sprites.js';
+import { CodexStore } from './storage/codex-store.js';
 import { TutorialManager } from './ui/tutorial.js';
 
 function el(id) {
@@ -24,6 +29,9 @@ function el(id) {
 const dom = {
   biomeLabel: el('biome-label'),
   floorLabel: el('floor-label'),
+  btnCodex: el('btn-codex'),
+  imgCodex: /** @type {HTMLImageElement} */ (el('img-codex')),
+  codexCount: el('codex-count'),
   btnSound: el('btn-sound'),
   imgSound: /** @type {HTMLImageElement} */ (el('img-sound')),
   btnPause: el('btn-pause'),
@@ -63,13 +71,22 @@ const dom = {
   tooltipBody: el('tooltip-body'),
   btnCloseTooltip: el('btn-close-tooltip'),
   overlay: el('overlay'),
+  prologueArt: el('prologue-art'),
+  imgPrologue: /** @type {HTMLImageElement} */ (el('img-prologue')),
+  prologueDots: el('prologue-dots'),
   modalEyebrow: el('modal-eyebrow'),
   modalTitle: el('modal-title'),
   modalDesc: el('modal-desc'),
+  foundPageCard: el('found-page-card'),
+  foundPageNum: el('found-page-num'),
+  foundPageTitle: el('found-page-title'),
+  foundPageText: el('found-page-text'),
+  forkChoices: el('fork-choices'),
   modalLegend: el('modal-legend'),
   tutorialToggleWrap: el('tutorial-toggle-wrap'),
   chkTutorial: /** @type {HTMLInputElement} */ (el('chk-tutorial')),
   modalStats: el('modal-stats'),
+  modalActions: el('modal-actions'),
   btnPrimary: /** @type {HTMLButtonElement} */ (el('btn-primary')),
   btnSecondary: /** @type {HTMLButtonElement} */ (el('btn-secondary')),
 };
@@ -77,28 +94,36 @@ const dom = {
 const clock = new SimulationClock();
 const fx = new EffectsManager();
 const sfx = new SoundEngine();
+const codex = new CodexStore();
 const tutorial = new TutorialManager();
 const engine = new CombatEngine({ seed: getDailySeed() });
 const renderer = new ArenaRenderer(dom.arenaCanvas, fx);
 
-let modalMode = 'start';
+let modalMode = 'prologue'; // 'prologue' | 'start' | 'fork' | 'pause' | 'victory' | 'defeat' | null
+let prologueSlideIdx = 0;
 let tooltipOpen = false;
 let lastFrameTime = 0;
 let floorTutorialTimer = null;
 
-/** @type {Record<string, { btn: HTMLButtonElement, iconImg: HTMLImageElement, cdCurtain: HTMLElement, cdNum: HTMLElement, tierPip: HTMLElement, chargeFill: HTMLElement, lastIconKey: string }>} */
+/** @type {Record<string, any>} */
 const partyDom = {};
 
 function initStaticPixelIcons() {
+  dom.imgCodex.src = sharedSpriteBank.toDataUrl('icon_book', 2);
   dom.imgPause.src = sharedSpriteBank.toDataUrl('icon_pause', 2);
   dom.imgImpulse.src = sharedSpriteBank.toDataUrl('icon_impulse', 2);
   dom.imgOverdrive.src = sharedSpriteBank.toDataUrl('icon_overdrive', 2);
   dom.imgShield.src = sharedSpriteBank.toDataUrl('icon_shield', 3);
   updateSoundIcon();
+  updateCodexBadge();
 }
 
 function updateSoundIcon() {
   dom.imgSound.src = sharedSpriteBank.toDataUrl(sfx.muted ? 'icon_sound_off' : 'icon_sound_on', 2);
+}
+
+function updateCodexBadge() {
+  dom.codexCount.textContent = `${codex.getCount()}/${codex.getTotal()}`;
 }
 
 function formatTime(ms) {
@@ -144,7 +169,7 @@ function dismissTutorialBanner() {
   refreshClockPause();
 }
 
-// ---------- Long-Press Pixel Tooltip ----------
+// ---------- Long-Press Skill Tooltip & Codex Journal ----------
 function openCompanionTooltip(def) {
   tooltipOpen = true;
   dom.tooltipEyebrow.textContent = `${def.name.toUpperCase()} · ${def.role.toUpperCase()}`;
@@ -154,6 +179,29 @@ function openCompanionTooltip(def) {
     <div class="tooltip-row"><b>2) ${def.evolvedSkill.name}</b><br/>${def.evolvedSkill.summary}</div>
     <div class="tooltip-row"><b>ПАССИВКА · ${def.passive.name}:</b> ${def.passive.summary}</div>
   `;
+  dom.tooltipOverlay.classList.remove('hidden');
+  refreshClockPause();
+  telegram.haptic('selection');
+}
+
+function openCodexJournal() {
+  tooltipOpen = true;
+  dom.tooltipEyebrow.textContent = `АРХИВ ПОВЕРХНОСТИ · ${codex.getCount()} / ${codex.getTotal()}`;
+  dom.tooltipTitle.textContent = 'СТРАННЫЕ СТРАНИЦЫ';
+  dom.tooltipBody.innerHTML = CODEX_ORDER.map((id) => {
+    const p = CODEX_PAGES[id];
+    const unlocked = codex.hasPage(id);
+    if (unlocked) {
+      return `<div class="codex-entry unlocked">
+        <div class="codex-entry-head">${p.num} · ${p.title}</div>
+        <div class="codex-entry-body">${p.excerpt}</div>
+      </div>`;
+    }
+    return `<div class="codex-entry locked">
+      <div class="codex-entry-head">${p.num} · ???</div>
+      <div class="codex-entry-body">Не найдено (${p.floorHint})</div>
+    </div>`;
+  }).join('');
   dom.tooltipOverlay.classList.remove('hidden');
   refreshClockPause();
   telegram.haptic('selection');
@@ -182,7 +230,7 @@ function buildPartyDock() {
 
     const tierPip = document.createElement('span');
     tierPip.className = 'comp-tier-pip';
-    tierPip.textContent = 'I';
+    tierPip.textContent = '—';
 
     const keyTag = document.createElement('span');
     keyTag.className = 'comp-key-tag';
@@ -209,7 +257,6 @@ function buildPartyDock() {
 
     btn.append(accentBar, tierPip, keyTag, iconImg, cdCurtain, cdNum, chargeTrack);
 
-    // Tap = cast active skill (Tier 1 or evolved Tier 2); Long-press (360ms) = pixel tooltip!
     let pressTimer = null;
     let longPressed = false;
 
@@ -233,9 +280,7 @@ function buildPartyDock() {
     btn.addEventListener('pointerup', (e) => {
       e.preventDefault();
       cancelHold();
-      if (!longPressed) {
-        handleCompanionTap(def.id);
-      }
+      if (!longPressed) handleCompanionTap(def.id);
     });
     btn.addEventListener('pointerleave', cancelHold);
     btn.addEventListener('pointercancel', cancelHold);
@@ -253,14 +298,14 @@ function buildPartyDock() {
   }
 }
 
-// ---------- Modals ----------
+// ---------- Modals: Prologue, Start, Branching Forks, Pause, Victory, Defeat ----------
 function buildStatsMarkup(stats) {
   const totalDef = stats.perfectGuards + stats.normalBlocks + stats.hitsTaken;
   const perfectPct = totalDef > 0 ? Math.round((stats.perfectGuards / totalDef) * 100) : 0;
   const rows = [
     ['ИДЕАЛ. БЛОКОВ', `${stats.perfectGuards} (${perfectPct}%)`],
     ['СИНЕРГИЙ/UNISON', `${stats.synergies} / ${stats.unisons}`],
-    ['ПРЕРВАНО КРАСН.', String(stats.interrupts)],
+    ['ОТРЯД', `${1 + engine.recruitedIds.size} / 4`],
     ['ВРЕМЯ БОЯ', formatTime(stats.elapsedMs)],
   ];
   return rows
@@ -271,58 +316,119 @@ function buildStatsMarkup(stats) {
     .join('');
 }
 
+function showFoundPageInModal(pageId) {
+  const page = pageId ? CODEX_PAGES[pageId] : null;
+  if (!page) {
+    dom.foundPageCard.classList.add('hidden');
+    return;
+  }
+  const isNew = codex.unlockPage(page.id);
+  updateCodexBadge();
+  dom.foundPageNum.textContent = isNew ? `НОВАЯ · ${page.num}` : page.num;
+  dom.foundPageTitle.textContent = page.title;
+  dom.foundPageText.textContent = page.excerpt;
+  dom.foundPageCard.classList.remove('hidden');
+}
+
+function renderPrologueSlide() {
+  const slide = PROLOGUE_SLIDES[prologueSlideIdx];
+  dom.imgPrologue.src = sharedSpriteBank.toDataUrl(slide.iconKey, 4);
+  dom.prologueDots.innerHTML = PROLOGUE_SLIDES.map(
+    (_, idx) => `<span class="prologue-dot${idx === prologueSlideIdx ? ' active' : ''}"></span>`,
+  ).join('');
+  dom.modalEyebrow.textContent = slide.eyebrow;
+  dom.modalTitle.textContent = slide.title;
+  dom.modalDesc.textContent = slide.text;
+  dom.btnPrimary.textContent =
+    prologueSlideIdx < PROLOGUE_SLIDES.length - 1 ? 'ДАЛЕЕ' : 'К ПОРОГУ БАШНИ';
+  dom.btnSecondary.textContent = 'ПРОПУСТИТЬ';
+}
+
+function renderForkChoices(fork) {
+  dom.forkChoices.innerHTML = '';
+  for (const choice of fork.choices) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = `fork-card tone-${choice.tagTone}`;
+    card.innerHTML = `
+      <span class="fork-icon-box"><img class="px-img" src="${sharedSpriteBank.toDataUrl(choice.iconKey, 2)}" width="32" height="32" alt="" /></span>
+      <span class="fork-copy">
+        <span class="fork-tag">[${choice.tag}]</span>
+        <span class="fork-title">${choice.title}</span>
+        <span class="fork-desc">${choice.desc}</span>
+        <span class="fork-reward">${choice.rewardText}</span>
+      </span>
+    `;
+    card.addEventListener('click', () => {
+      sfx.unlock();
+      sfx.playUiClick();
+      closeModalAndResume();
+      engine.applyForkChoice(choice);
+    });
+    dom.forkChoices.append(card);
+  }
+}
+
 function showModal(mode, opts = {}) {
   modalMode = mode;
   dom.overlay.classList.remove('hidden');
 
+  dom.prologueArt.classList.toggle('hidden', mode !== 'prologue');
+  dom.forkChoices.classList.toggle('hidden', mode !== 'fork');
+  dom.foundPageCard.classList.add('hidden');
   dom.modalLegend.classList.toggle('hidden', mode !== 'start' && mode !== 'pause');
   dom.tutorialToggleWrap.classList.toggle('hidden', mode !== 'start');
-  dom.modalStats.classList.toggle('hidden', mode === 'start');
-  dom.btnSecondary.classList.toggle('hidden', mode === 'start');
+  dom.modalStats.classList.toggle('hidden', mode === 'start' || mode === 'prologue' || mode === 'fork');
+  dom.modalActions.classList.toggle('hidden', mode === 'fork');
+  dom.btnSecondary.classList.toggle('hidden', mode === 'victory');
 
-  if (mode === 'start') {
+  if (mode === 'prologue') {
+    prologueSlideIdx = 0;
+    renderPrologueSlide();
+    telegram.setBackButton(null);
+  } else if (mode === 'start') {
     dom.chkTutorial.checked = tutorial.enabled;
-    dom.modalEyebrow.textContent = `AEGIS v0.3 · ${getDailySeed()}`;
+    dom.modalEyebrow.textContent = `AEGIS v0.4 · ${getDailySeed()}`;
     dom.modalTitle.textContent = 'ЩИТ ПРОРЫВА';
     dom.modalDesc.innerHTML =
-      'Парируй в окно <b>0.2с</b>, копи заряд напарников и превращай их пиктограммы в <b>Мину, Теневой шаг и Заморозку</b>! Пропуск удара сбрасывает часть заряда.';
-    dom.btnPrimary.textContent = 'НАЧАТЬ ПРОРЫВ';
+      'Сегодня твой первый поход в Башню. Выбирай развилки, решай кого спасать и собирай странные страницы о погибшей Поверхности.';
+    dom.btnPrimary.textContent = 'ВОЙТИ В БАШНЮ';
+    dom.btnSecondary.textContent = 'ЧИТАТЬ ПРОЛОГ';
+    telegram.setBackButton(null);
+  } else if (mode === 'fork') {
+    const fork = FLOOR_FORKS[opts.floor];
+    dom.modalEyebrow.textContent = fork.eyebrow;
+    dom.modalTitle.textContent = fork.title;
+    dom.modalDesc.innerHTML = fork.story;
+    // Show page discovered on clearing this floor OR fork's built-in page
+    showFoundPageInModal(opts.foundPageId || fork.foundPageId);
+    renderForkChoices(fork);
     telegram.setBackButton(null);
   } else if (mode === 'pause') {
     dom.modalEyebrow.textContent = `ПАУЗА · ЭТАЖ ${engine.getEncounter().floor}/${FLOOR_ENCOUNTERS.length}`;
     dom.modalTitle.textContent = 'ПЕРЕДЫШКА';
     dom.modalDesc.innerHTML =
-      'Удерживай любую пиктограмму напарника в бою, чтобы открыть описание обоих навыков и пассивки на паузе.';
+      'Удерживай любую пиктограмму напарника для описания навыков, или открой Дневник сверху, чтобы перечитать найденные страницы.';
     dom.modalStats.innerHTML = buildStatsMarkup(engine.stats);
     dom.btnPrimary.textContent = 'ПРОДОЛЖИТЬ';
     dom.btnSecondary.textContent = 'ЗАНОВО С 1 ЭТАЖА';
     telegram.setBackButton(() => closeModalAndResume());
-  } else if (mode === 'floor_clear') {
-    const nextEnc = FLOOR_ENCOUNTERS[engine.floorIndex + 1];
-    const joined = nextEnc?.joinedCompanion ? COMPANION_BY_ID[nextEnc.joinedCompanion] : null;
-    dom.modalEyebrow.textContent = `ПРОХОД ОТКРЫТ · ЭТАЖ ${opts.floor}`;
-    dom.modalTitle.textContent = joined ? `+ ${joined.name.toUpperCase()} В ОТРЯД!` : 'ЭТАЖ ЗАЧИЩЕН!';
-    dom.modalDesc.innerHTML = joined
-      ? `Восстановлено <b>+${BALANCE.floorHealAmount} HP</b>. Присоединяется <b>${joined.name}</b> (${joined.role}) — удерживай пиктограмму для деталей!`
-      : `Отряд продвигается выше! Восстановлено <b>+${BALANCE.floorHealAmount} HP</b>.`;
-    dom.modalStats.innerHTML = buildStatsMarkup(opts.stats || engine.stats);
-    dom.btnPrimary.textContent = `НА ЭТАЖ ${opts.nextFloor}`;
-    dom.btnSecondary.textContent = 'ЗАНОВО С 1 ЭТАЖА';
-    telegram.setBackButton(null);
   } else if (mode === 'victory') {
-    dom.modalEyebrow.textContent = 'ИЗУМРУДНЫЙ ПЕРЕВАЛ ПРОЙДЕН';
-    dom.modalTitle.textContent = 'ПОБЕДА!';
+    dom.modalEyebrow.textContent = 'ПЕРВЫЙ КУПОЛ БАШНИ ПРОБИТ';
+    dom.modalTitle.textContent = 'ПОТОЛОК ПРОРВАН!';
     dom.modalDesc.innerHTML =
-      '<b>Буровой Страж-01</b> повержен! Отличный контроль ритма и эволюции навыков отряда.';
+      engine.recruitedIds.size === 0
+        ? 'Невероятно! Ты одолел <b>Бурового Стража-01 в одиночку</b> на сложном маршруте!'
+        : `<b>Буровой Страж-01</b> повержен! Собрано страниц о Поверхности: <b>${codex.getCount() + (codex.hasPage(opts.foundPageId) ? 0 : 1)}/${codex.getTotal()}</b>.`;
+    showFoundPageInModal(opts.foundPageId || 'page_5');
     dom.modalStats.innerHTML = buildStatsMarkup(opts.stats || engine.stats);
-    dom.btnPrimary.textContent = 'ПРОЙТИ ЕЩЁ РАЗ';
-    dom.btnSecondary.classList.add('hidden');
+    dom.btnPrimary.textContent = 'НОВЫЙ ЗАБЕГ';
     telegram.setBackButton(null);
   } else if (mode === 'defeat') {
     dom.modalEyebrow.textContent = `ПОРАЖЕНИЕ · ЭТАЖ ${opts.floor || engine.getEncounter().floor}`;
     dom.modalTitle.textContent = 'ЩИТ ПРОБИТ';
     dom.modalDesc.innerHTML =
-      'Не пропускай удары, чтобы быстрее заряжать <b>Мину, Шаг и Заморозку</b> напарников!';
+      'Не пропускай удары, чтобы быстрее заряжать 2-й навык напарников (Мину, Теневой шаг и Заморозку)!';
     dom.modalStats.innerHTML = buildStatsMarkup(opts.stats || engine.stats);
     dom.btnPrimary.textContent = 'ПОВТОРИТЬ ЭТАЖ';
     dom.btnSecondary.textContent = 'СНАЧАЛА С 1 ЭТАЖА';
@@ -347,7 +453,9 @@ function closeModalAndResume() {
 engine.onEvent((ev) => {
   switch (ev.type) {
     case 'FLOOR_LOADED':
-      dom.biomeLabel.textContent = BIOME_NAME.toUpperCase();
+      dom.biomeLabel.textContent = ev.hardRoute
+        ? `${BIOME_NAME.toUpperCase()} · СЛОЖНЫЙ`
+        : BIOME_NAME.toUpperCase();
       dom.floorLabel.textContent = `ЭТАЖ ${ev.floor} / ${ev.totalFloors}`;
       setHint(ev.hint);
       fx.clear();
@@ -358,9 +466,9 @@ engine.onEvent((ev) => {
       break;
 
     case 'COMBAT_START':
-      if (ev.floor === 2 && tutorial.canTrigger('kira_basic')) {
-        floorTutorialTimer = window.setTimeout(() => showTutorialStep('kira_basic'), 450);
-      } else if (ev.floor === 4 && tutorial.canTrigger('elias_prism')) {
+      if (ev.floor === 2 && engine.companions.lira?.unlocked && tutorial.canTrigger('lira_basic')) {
+        floorTutorialTimer = window.setTimeout(() => showTutorialStep('lira_basic'), 450);
+      } else if (ev.floor === 4 && engine.companions.elias?.unlocked && tutorial.canTrigger('elias_prism')) {
         floorTutorialTimer = window.setTimeout(() => showTutorialStep('elias_prism'), 450);
       }
       break;
@@ -439,7 +547,7 @@ engine.onEvent((ev) => {
             ev.gy,
             e.gx,
             e.gy,
-            ev.source === 'purple_reflect' ? '#e879f9' : '#38bdf8',
+            ev.source === 'purple_reflect' ? '#e879f9' : '#4ade80',
             6,
             300,
           );
@@ -463,17 +571,17 @@ engine.onEvent((ev) => {
 
     case 'SKILL_CAST':
       if (ev.hitStopMs) clock.triggerHitStop(ev.hitStopMs);
-      sfx.playSkillCast(ev.skillId === 'harpoon_shot' ? 'harpoon_drill' : ev.skillId);
+      sfx.playSkillCast(ev.skillId === 'pierce_arrow' ? 'harpoon_drill' : ev.skillId);
       telegram.haptic(ev.interruptedRed ? 'success' : 'light');
       if (ev.interruptedRed) {
         fx.triggerShake(9);
         fx.spawnBurst(ev.gx, ev.gy, 28, '#facc15', 18, 175);
         fx.spawnText(ev.gx, ev.gy, 76, 'ПРЕРВАНО!', '#fef08a', 1.12);
       } else if (ev.overheated) {
-        fx.spawnText(ev.gx, ev.gy, 72, 'ПЕРЕГРЕВ +45%', '#fb923c', 1.0);
+        fx.spawnText(ev.gx, ev.gy, 72, 'МЕТКИЙ +45%', '#4ade80', 1.0);
       }
-      if (ev.skillId === 'harpoon_shot') {
-        fx.spawnBeam(engine.companions.kira.gx, engine.companions.kira.gy, ev.gx, ev.gy, '#fb923c', 4, 210);
+      if (ev.skillId === 'pierce_arrow') {
+        fx.spawnBeam(engine.companions.lira.gx, engine.companions.lira.gy, ev.gx, ev.gy, '#4ade80', 4, 210);
       }
       break;
 
@@ -582,7 +690,7 @@ engine.onEvent((ev) => {
     case 'BOSS_PHASE_2':
       fx.triggerShake(10);
       fx.triggerScreenFlash('#ef4444', 0.22);
-      setHint('<b>ФАЗА 2!</b> Страж бьёт серией <b>×3</b> — заряжай <b>Заморозку Элиаса</b>!');
+      setHint('<b>ФАЗА 2!</b> Страж бьёт серией <b>×3</b> — лови ритм!');
       telegram.haptic('warning');
       break;
 
@@ -600,7 +708,7 @@ engine.onEvent((ev) => {
       sfx.playVictory();
       telegram.haptic('success');
       dismissTutorialBanner();
-      window.setTimeout(() => showModal('floor_clear', ev), 420);
+      window.setTimeout(() => showModal('fork', ev), 420);
       break;
 
     case 'VICTORY':
@@ -672,7 +780,6 @@ function syncHud() {
     dom.targetStatus.textContent = '';
   }
 
-  // Sync 3 icon-only evolving companion buttons
   const redIncoming = engine.hasIncomingRedAttack();
   for (const def of COMPANIONS) {
     const info = engine.getCompanionActiveSkill(def.id);
@@ -685,7 +792,6 @@ function syncHud() {
     const isUnison = engine.isCompanionUnisonReady(def.id);
     const isUrgentInterrupt = def.id === 'ren' && isEvolved && ready && redIncoming;
 
-    // Swap pixel pictogram cleanly whenever Tier 1 <-> Tier 2 changes!
     if (ref.lastIconKey !== skill.iconKey) {
       ref.iconImg.src = sharedSpriteBank.toDataUrl(skill.iconKey, 3);
       ref.lastIconKey = skill.iconKey;
@@ -700,7 +806,7 @@ function syncHud() {
     ref.btn.classList.toggle('urgent-interrupt', isUrgentInterrupt);
     ref.btn.classList.toggle('charge-drop', comp.chargeDropFlashMs > 0);
 
-    ref.tierPip.textContent = isLocked ? `Э${def.unlockFloor}` : isEvolved ? 'II' : 'I';
+    ref.tierPip.textContent = isLocked ? '—' : isEvolved ? 'II' : 'I';
     ref.chargeFill.style.width = isLocked ? '0%' : `${Math.round(comp.charge)}%`;
 
     if (isLocked) {
@@ -719,7 +825,6 @@ function syncHud() {
     }
   }
 
-  // Impulse & Overdrive
   const canImpulse = engine.status === 'fighting' && hero.spiral >= BALANCE.impulseCost;
   dom.btnImpulse.disabled = !canImpulse;
   dom.btnImpulse.classList.toggle('ready', canImpulse);
@@ -735,7 +840,6 @@ function syncHud() {
     ? `АКТ: ${(hero.overdriveMs / 1000).toFixed(1)}с`
     : '100% · БУР';
 
-  // Block button
   const maxCd = engine.getCurrentBlockMaxCdMs();
   const cdRatio = maxCd > 0 ? hero.blockCdMs / maxCd : 0;
   dom.blockCdMask.style.transform = `scaleY(${cdRatio.toFixed(3)})`;
@@ -811,6 +915,13 @@ function bindEvents() {
     if (enemyId) engine.setTarget(enemyId);
   });
 
+  dom.btnCodex.addEventListener('click', () => {
+    sfx.unlock();
+    sfx.playUiClick();
+    if (tooltipOpen) closeTooltip();
+    else openCodexJournal();
+  });
+
   dom.btnSound.addEventListener('click', () => {
     sfx.toggleMute();
     updateSoundIcon();
@@ -835,23 +946,28 @@ function bindEvents() {
   dom.btnPrimary.addEventListener('click', () => {
     sfx.unlock();
     sfx.playUiClick();
-    if (modalMode === 'start') {
+    if (modalMode === 'prologue') {
+      if (prologueSlideIdx < PROLOGUE_SLIDES.length - 1) {
+        prologueSlideIdx++;
+        renderPrologueSlide();
+      } else {
+        codex.markPrologueSeen();
+        showModal('start');
+      }
+    } else if (modalMode === 'start') {
       tutorial.setEnabled(dom.chkTutorial.checked);
       closeModalAndResume();
       engine.startCombat();
     } else if (modalMode === 'pause') {
       closeModalAndResume();
-    } else if (modalMode === 'floor_clear') {
-      closeModalAndResume();
-      engine.nextFloor();
     } else if (modalMode === 'victory') {
       closeModalAndResume();
       engine.restartRun();
     } else if (modalMode === 'defeat') {
       closeModalAndResume();
       const idx = engine.floorIndex;
-      engine.loadFloor(idx, { fullReset: idx === 0 });
-      engine.hero.hp = BALANCE.maxHp;
+      engine.loadFloor(idx, { fullReset: idx === 0, difficulty: engine.currentDifficulty });
+      engine.hero.hp = engine.hero.maxHp;
       engine.startCombat();
     }
   });
@@ -859,13 +975,19 @@ function bindEvents() {
   dom.btnSecondary.addEventListener('click', () => {
     sfx.unlock();
     sfx.playUiClick();
-    dismissTutorialBanner();
-    closeModalAndResume();
-    engine.restartRun();
+    if (modalMode === 'prologue') {
+      codex.markPrologueSeen();
+      showModal('start');
+    } else if (modalMode === 'start') {
+      showModal('prologue');
+    } else {
+      dismissTutorialBanner();
+      closeModalAndResume();
+      engine.restartRun();
+    }
   });
 
-  // Desktop keyboard shortcuts (Space, Q, E, 1-3, Tab, Esc)
-  const keyToHero = { Digit1: 'kira', Digit2: 'ren', Digit3: 'elias' };
+  const keyToHero = { Digit1: 'lira', Digit2: 'ren', Digit3: 'elias' };
   window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
     if (tooltipOpen) {
@@ -874,8 +996,8 @@ function bindEvents() {
     }
     if (e.code === 'Space') {
       e.preventDefault();
-      if (modalMode) dom.btnPrimary.click();
-      else handleBlockTrigger();
+      if (modalMode && modalMode !== 'fork') dom.btnPrimary.click();
+      else if (!modalMode) handleBlockTrigger();
     } else if (e.code === 'KeyQ') {
       handleImpulseTrigger();
     } else if (e.code === 'KeyE') {
@@ -946,7 +1068,7 @@ async function bootstrap() {
   buildPartyDock();
   renderer.resize();
   bindEvents();
-  showModal('start');
+  showModal(codex.prologueSeen ? 'start' : 'prologue');
   syncHud();
   registerServiceWorker();
   window.requestAnimationFrame(frameLoop);

@@ -1,8 +1,7 @@
 /**
  * Headless Combat Engine for Aegis of the Spiral.
- * Single-slot evolving companion skills:
- *   Tier 1 (Basic attack / Prism buff) -> Charge (0..100%) -> Tier 2 (Mine / Shadow Step / Frost Chains).
- *   Perfect Guards & basic casts fill Charge; missed hits REDUCE Charge!
+ * Supports dynamic story forks (rescue Archer Lira vs harder solo ascent),
+ * difficulty scaling, run perks, and single-slot evolving companion skills.
  */
 
 import { ENEMY_TEMPLATES, FLOOR_ENCOUNTERS } from '../data/encounters.js';
@@ -49,7 +48,7 @@ export const BALANCE = Object.freeze({
   unisonChargeRefund: 50,
 
   // Skill numbers
-  harpoonBasicDamage: 20,
+  arrowBasicDamage: 20,
   armorBreakMs: 5500,
   armorBreakBonusMult: 1.4,
   mineFuseMs: 3000,
@@ -85,7 +84,7 @@ export class CombatEngine {
    * @param {{ seed?: string | number, timing?: Partial<typeof DEFAULT_TIMING>, unlockAllCompanions?: boolean }} [opts]
    */
   constructor(opts = {}) {
-    this.seed = opts.seed ?? 'AEGIS-PIXEL';
+    this.seed = opts.seed ?? 'AEGIS-STORY';
     this.rng = createRng(this.seed);
     this.timing = { ...DEFAULT_TIMING, ...(opts.timing || {}) };
     this.unlockAllCompanions = Boolean(opts.unlockAllCompanions);
@@ -96,6 +95,17 @@ export class CombatEngine {
     this.floorIndex = 0;
     this.status = 'ready';
     this.simTimeMs = 0;
+
+    /** @type {Set<string>} */
+    this.recruitedIds = new Set(this.unlockAllCompanions ? COMPANIONS.map((c) => c.id) : []);
+    this.runModifiers = {
+      bonusMaxHp: 0,
+      counterDmgMult: 1.0,
+      spiralGainMult: 1.0,
+    };
+    this.currentDifficulty = { hpMult: 1.0, dmgMult: 1.0 };
+    this.pendingPageOnClear = null;
+    this.chosenRoutes = [];
 
     this.hero = {
       gx: HERO_FORMATION.shieldbearer.gx,
@@ -141,7 +151,7 @@ export class CombatEngine {
         gy: def.pos.gy,
         stunMs: 0,
         castAnimMs: 0,
-        charge: 0, // 0..100; at 100 button morphs from basicSkill -> evolvedSkill!
+        charge: 0,
         cdMs: 0,
         maxCdMs: def.basicSkill.cooldownMs,
         chargeDropFlashMs: 0,
@@ -179,20 +189,74 @@ export class CombatEngine {
     for (const fn of this.listeners) fn(ev);
   }
 
+  recruitCompanion(heroId) {
+    if (!this.companions[heroId]) return false;
+    this.recruitedIds.add(heroId);
+    this.companions[heroId].unlocked = true;
+    return true;
+  }
+
+  /**
+   * Apply a branching story fork choice (recruit ally OR go harder route with perks)
+   * and transition into the chosen floor encounter.
+   * @param {any} choice
+   */
+  applyForkChoice(choice) {
+    this.chosenRoutes.push(choice.id);
+    this.pendingPageOnClear = choice.pageOnClear || null;
+
+    if (choice.recruitImmediate) {
+      this.recruitCompanion(choice.recruitImmediate);
+    }
+
+    if (choice.perk) {
+      if (choice.perk.bonusMaxHp) {
+        this.runModifiers.bonusMaxHp += choice.perk.bonusMaxHp;
+        this.hero.maxHp = BALANCE.maxHp + this.runModifiers.bonusMaxHp;
+        this.hero.hp = Math.min(this.hero.maxHp, this.hero.hp + choice.perk.bonusMaxHp);
+      }
+      if (choice.perk.counterDmgMult) {
+        this.runModifiers.counterDmgMult *= choice.perk.counterDmgMult;
+      }
+      if (choice.perk.spiralGainMult) {
+        this.runModifiers.spiralGainMult *= choice.perk.spiralGainMult;
+      }
+      if (choice.perk.healNow) {
+        this.hero.hp = Math.min(this.hero.maxHp, this.hero.hp + choice.perk.healNow);
+      }
+      if (typeof choice.perk.startSpiral === 'number') {
+        this.hero.spiral = Math.max(this.hero.spiral, choice.perk.startSpiral);
+      }
+    }
+
+    this.loadFloor(choice.nextFloorIndex, {
+      fullReset: false,
+      difficulty: choice.difficulty || { hpMult: 1.0, dmgMult: 1.0 },
+    });
+    this.startCombat();
+  }
+
   loadFloor(floorIdx, opts = {}) {
     const clampedIdx = Math.max(0, Math.min(floorIdx, FLOOR_ENCOUNTERS.length - 1));
     this.floorIndex = clampedIdx;
     const enc = FLOOR_ENCOUNTERS[clampedIdx];
+    this.currentDifficulty = opts.difficulty || { hpMult: 1.0, dmgMult: 1.0 };
 
     if (opts.fullReset) {
       this.simTimeMs = 0;
       this.stats = this._createEmptyStats();
+      this.runModifiers = { bonusMaxHp: 0, counterDmgMult: 1.0, spiralGainMult: 1.0 };
+      this.chosenRoutes = [];
+      this.pendingPageOnClear = null;
+      this.recruitedIds = new Set(this.unlockAllCompanions ? COMPANIONS.map((c) => c.id) : []);
+      this.hero.maxHp = BALANCE.maxHp;
       this.hero.hp = BALANCE.maxHp;
       this.hero.spiral = 0;
       this.hero.overdriveMs = 0;
       this.overheatCounter = 0;
       this.ishtarParryCounter = 0;
     } else {
+      this.hero.maxHp = BALANCE.maxHp + this.runModifiers.bonusMaxHp;
       this.hero.hp = Math.min(this.hero.maxHp, this.hero.hp + BALANCE.floorHealAmount);
     }
 
@@ -208,7 +272,7 @@ export class CombatEngine {
     for (const def of COMPANIONS) {
       const comp = this.companions[def.id];
       const wasUnlocked = comp.unlocked;
-      comp.unlocked = this.unlockAllCompanions || enc.floor >= def.unlockFloor;
+      comp.unlocked = this.unlockAllCompanions || this.recruitedIds.has(def.id);
       comp.stunMs = 0;
       comp.castAnimMs = 0;
       comp.cdMs = 0;
@@ -219,13 +283,17 @@ export class CombatEngine {
       }
     }
 
+    const hpMult = this.currentDifficulty.hpMult || 1.0;
+    const dmgMult = this.currentDifficulty.dmgMult || 1.0;
+
     this.enemies = enc.enemies.map((spawn, idx) => {
       const tpl = ENEMY_TEMPLATES[spawn.templateId];
       if (!tpl) throw new Error(`Unknown enemy template: ${spawn.templateId}`);
+      const scaledHp = Math.round(tpl.maxHp * hpMult);
       return {
         id: `${tpl.id}_${clampedIdx}_${idx}`,
         templateId: tpl.id,
-        name: tpl.name,
+        name: hpMult > 1.05 ? `${tpl.name} +` : tpl.name,
         visual: tpl.visual,
         sprite: tpl.sprite,
         spriteP2: tpl.spriteP2 || tpl.sprite,
@@ -233,8 +301,9 @@ export class CombatEngine {
         radius: tpl.radius,
         gx: spawn.gx,
         gy: spawn.gy,
-        hp: tpl.maxHp,
-        maxHp: tpl.maxHp,
+        hp: scaledHp,
+        maxHp: scaledHp,
+        dmgMult,
         phase: 1,
         patternIndex: 0,
         state: 'idle',
@@ -258,7 +327,7 @@ export class CombatEngine {
       totalFloors: FLOOR_ENCOUNTERS.length,
       title: enc.title,
       hint: enc.hint,
-      joinedCompanion: enc.joinedCompanion,
+      hardRoute: hpMult > 1.05,
     });
   }
 
@@ -315,9 +384,6 @@ export class CombatEngine {
     return this.setTarget(alive[(curIdx + 1) % alive.length].id);
   }
 
-  /**
-   * Returns current active skill metadata (Tier 1 basic OR Tier 2 evolved at 100% charge).
-   */
   getCompanionActiveSkill(heroId) {
     const def = COMPANION_BY_ID[heroId];
     const comp = this.companions[heroId];
@@ -353,7 +419,6 @@ export class CombatEngine {
     const wasEvolved = comp.charge >= 100;
     comp.charge = Math.max(0, Math.min(100, comp.charge + amount));
     if (!wasEvolved && comp.charge >= 100) {
-      // Morphs into Tier 2 immediately with zero CD!
       comp.cdMs = 0;
       const def = COMPANION_BY_ID[heroId];
       this._emit('COMPANION_EVOLVED', {
@@ -376,7 +441,6 @@ export class CombatEngine {
     let anyDropped = false;
     for (const comp of Object.values(this.companions)) {
       if (!comp.unlocked) continue;
-      // Missing hits delays evolution (drops charge while building up; keeps earned 100% or drops if below 100%)
       if (comp.charge > 0 && comp.charge < 100) {
         comp.charge = Math.max(0, comp.charge - amount);
         comp.chargeDropFlashMs = 380;
@@ -420,7 +484,7 @@ export class CombatEngine {
   }
 
   _consumeOverheatIfReady() {
-    if (!this.companions.kira?.unlocked) return { active: false, dmgMult: 1 };
+    if (!this.companions.lira?.unlocked) return { active: false, dmgMult: 1 };
     this.overheatCounter++;
     if (this.overheatCounter >= 3) {
       this.overheatCounter = 0;
@@ -508,13 +572,13 @@ export class CombatEngine {
         this.hero.overdriveMs + BALANCE.overdrivePerfectExtendMs,
       );
     } else {
-      const gain =
+      const baseGain =
         BALANCE.perfectSpiralGain +
         Math.min(12, (this.stats.currentStreak - 1) * BALANCE.streakSpiralBonus);
+      const gain = Math.round(baseGain * this.runModifiers.spiralGainMult);
       this.hero.spiral = Math.min(100, this.hero.spiral + gain);
     }
 
-    // Charge all active companions toward their Tier 2 evolved skill!
     this._addPartyCharge(BALANCE.chargePerPerfectGuard);
 
     const shouldChain = !isRedParry && !isPurpleReflect && tel.hitIndex < tel.totalHits;
@@ -532,7 +596,7 @@ export class CombatEngine {
       attacker.actionTimerMs = moveRef.recoveryMs;
     }
 
-    // SYNERGY: Perfect Guard shockwave detonates Kira's Spiral Mines (resolve before counter kill so AoE always triggers!)
+    // SYNERGY: Detonate Lira's explosive mines BEFORE counter damage can kill the host!
     let detonatedMines = 0;
     for (const enemy of this.enemies) {
       if (enemy.state !== 'dead' && enemy.mine) {
@@ -566,11 +630,12 @@ export class CombatEngine {
         this._damageEnemy(attacker, mainDamage, { isCounter: true });
       }
     } else {
-      const mult = isRedParry
-        ? BALANCE.redParryCounterMult
-        : isOverdrive
-          ? BALANCE.overdriveCounterMult
-          : 1;
+      const mult =
+        (isRedParry
+          ? BALANCE.redParryCounterMult
+          : isOverdrive
+            ? BALANCE.overdriveCounterMult
+            : 1) * this.runModifiers.counterDmgMult;
       mainDamage = Math.round(BALANCE.baseCounterDamage * mult);
       const splashDamage = Math.round(mainDamage * BALANCE.splashRatio);
       this._damageEnemy(attacker, mainDamage, { isCounter: true });
@@ -581,7 +646,6 @@ export class CombatEngine {
       }
     }
 
-    // PASSIVE (Ren): bonus bleed strike on target
     const ren = this.companions.ren;
     if (ren && ren.unlocked && ren.stunMs <= 0) {
       const target = this.getTarget();
@@ -592,7 +656,6 @@ export class CombatEngine {
       }
     }
 
-    // PASSIVE (Elias): every 3 Perfect Guards heals & cleanses
     if (this.companions.elias?.unlocked) {
       this.ishtarParryCounter++;
       if (this.ishtarParryCounter >= 3) {
@@ -601,7 +664,6 @@ export class CombatEngine {
       }
     }
 
-    // Open UNISON window for Ren's evolved Shadow Step (if Ren is at 100% charge!)
     if (ren && ren.unlocked && ren.stunMs <= 0 && ren.charge >= 100) {
       this.unisonWindow = {
         sourceId: 'block',
@@ -668,9 +730,7 @@ export class CombatEngine {
   }
 
   /**
-   * Player action: tap a companion's single skill pictogram button!
-   * Fires Tier 1 (basic) if charge < 100, or Tier 2 (evolved) if charge >= 100.
-   * @param {'kira' | 'ren' | 'elias'} heroId
+   * @param {'lira' | 'ren' | 'elias'} heroId
    */
   castCompanion(heroId) {
     if (!this.isCompanionReady(heroId)) return { outcome: 'not_ready' };
@@ -692,12 +752,11 @@ export class CombatEngine {
     };
 
     if (tier === 1) {
-      // Tier 1 basic skill -> starts short CD + builds Charge toward Tier 2!
       comp.maxCdMs = def.basicSkill.cooldownMs;
       comp.cdMs = comp.maxCdMs;
 
-      if (skill.id === 'harpoon_shot') {
-        const dmg = Math.round(BALANCE.harpoonBasicDamage * overheat.dmgMult);
+      if (skill.id === 'pierce_arrow') {
+        const dmg = Math.round(BALANCE.arrowBasicDamage * overheat.dmgMult);
         const prismSplit = this.prism.active;
         if (prismSplit) {
           this.prism.active = false;
@@ -709,7 +768,7 @@ export class CombatEngine {
             this._damageEnemy(e, dmg, { isSynergy: true });
           }
           this._emit('SYNERGY_PRISM_SPLIT', {
-            source: 'harpoon_shot',
+            source: 'pierce_arrow',
             damage: dmg,
             gx: this.prism.gx,
             gy: this.prism.gy,
@@ -749,10 +808,8 @@ export class CombatEngine {
         });
       }
 
-      // Add charge AFTER basic cast (may immediately evolve to Tier 2!)
       this._addCompanionCharge(heroId, BALANCE.chargePerBasicSkill);
     } else {
-      // Tier 2 evolved skill -> consumes 100% Charge, returns to Tier 1 on brief CD
       comp.charge = 0;
       comp.maxCdMs = def.basicSkill.cooldownMs;
       comp.cdMs = Math.round(def.basicSkill.cooldownMs * 0.6);
@@ -777,7 +834,7 @@ export class CombatEngine {
           this.unisonWindow = null;
           this.stats.unisons++;
           this.stats.synergies++;
-          comp.charge = BALANCE.unisonChargeRefund; // Refunds 50% charge on Unison!
+          comp.charge = BALANCE.unisonChargeRefund;
         }
 
         const wasRed = target.state === 'windup' && target.telegraph?.type === 'red';
@@ -795,7 +852,6 @@ export class CombatEngine {
           (wasRed ? BALANCE.shadowStepInterruptBonus : 0);
         const dmg = Math.round(raw * overheat.dmgMult * (isUnison ? BALANCE.shadowStepUnisonMult : 1));
 
-        // Consume bleed stacks on burst (preserve Armor Break on Unison!)
         target.bleedStacks = 0;
         this._damageEnemy(target, dmg, { isSkill: true, isUnison });
 
@@ -1032,13 +1088,14 @@ export class CombatEngine {
   _startTelegraphHit(enemy, move, hitIndex) {
     const windupMs = hitIndex === 1 ? move.windupMs : (move.comboWindupMs || 540);
     const targetAlly = move.type === 'purple' ? this._pickPurpleTargetCompanion() : null;
+    const scaledDmg = Math.round(move.damage * (enemy.dmgMult || 1.0));
 
     enemy.state = 'windup';
     enemy.telegraph = {
       move,
       type: move.type,
       name: move.name,
-      damage: move.damage,
+      damage: scaledDmg,
       totalWindupMs: windupMs,
       remainingMs: windupMs,
       hitIndex,
@@ -1076,7 +1133,8 @@ export class CombatEngine {
       this.stats.damageBlocked += tel.damage - finalDamage;
       this.stats.currentStreak = 0;
       if (!isOverdrive) {
-        this.hero.spiral = Math.min(100, this.hero.spiral + BALANCE.normalBlockSpiralGain);
+        const gain = Math.round(BALANCE.normalBlockSpiralGain * this.runModifiers.spiralGainMult);
+        this.hero.spiral = Math.min(100, this.hero.spiral + gain);
       }
       this._addPartyCharge(BALANCE.chargePerNormalBlock);
       outcome = 'normal_block';
@@ -1087,7 +1145,6 @@ export class CombatEngine {
       this.hero.animState = 'hurt';
       this.hero.animTimerMs = 260;
 
-      // Missing a hit slows down companion Tier 2 evolution!
       this._penalizePartyCharge(BALANCE.chargePenaltyOnHit);
 
       if (isPurple && tel.targetAllyId && this.companions[tel.targetAllyId]) {
@@ -1188,15 +1245,23 @@ export class CombatEngine {
     const anyAlive = this.enemies.some((e) => e.state !== 'dead');
     if (anyAlive) return;
 
+    const foundPageId = this.pendingPageOnClear;
+    this.pendingPageOnClear = null;
+
     const isLastFloor = this.floorIndex >= FLOOR_ENCOUNTERS.length - 1;
     if (isLastFloor) {
       this.status = 'victory';
-      this._emit('VICTORY', { stats: { ...this.stats } });
+      this._emit('VICTORY', {
+        stats: { ...this.stats },
+        foundPageId: foundPageId || 'page_5',
+        recruitedCount: this.recruitedIds.size,
+      });
     } else {
       this.status = 'floor_clear';
       this._emit('FLOOR_CLEAR', {
         floor: this.getEncounter().floor,
         nextFloor: FLOOR_ENCOUNTERS[this.floorIndex + 1].floor,
+        foundPageId,
         stats: { ...this.stats },
       });
     }

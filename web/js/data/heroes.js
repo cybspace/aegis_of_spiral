@@ -1,11 +1,13 @@
 /**
- * Companion Roster with Evolving Single-Slot Skills (Tier 1 Basic -> Charge -> Tier 2 Evolved)
- * + Passives. Pure pixel-art pictograms (zero text labels on skill buttons!).
+ * Companion Roster with Evolving Single-Slot Skills (Tier 1 Basic -> Charge -> Tier 2 Evolved).
+ * Slot 1: Лира (Лучница — спасается в сюжетной развилке после Этажа 1!)
+ * Slot 2: Рен (Беглый ассасин — развилка после Этажа 2)
+ * Slot 3: Элиас (Маг Иштар — развилка перед Боссом)
  */
 
 export const HERO_FORMATION = Object.freeze({
   shieldbearer: { gx: 1.5, gy: 2.35 },
-  kira: { gx: 0.55, gy: 1.5 },
+  lira: { gx: 0.55, gy: 1.5 },
   elias: { gx: 0.45, gy: 2.55 },
   ren: { gx: 0.95, gy: 3.45 },
 });
@@ -13,32 +15,32 @@ export const HERO_FORMATION = Object.freeze({
 /** @type {any[]} */
 export const COMPANIONS = [
   {
-    id: 'kira',
-    name: 'Кира',
-    role: 'Спиральный механик',
-    accent: '#fb923c',
+    id: 'lira',
+    name: 'Лира',
+    role: 'Лучница-следопыт',
+    accent: '#4ade80',
     keyHint: '1',
     unlockFloor: 2,
-    spriteIdle: 'kira_idle',
-    spriteCast: 'kira_cast',
-    pos: HERO_FORMATION.kira,
+    spriteIdle: 'lira_idle',
+    spriteCast: 'lira_cast',
+    pos: HERO_FORMATION.lira,
     passive: {
-      id: 'core_overheat',
-      name: 'Перегрев ядра',
+      id: 'keen_focus',
+      name: 'Меткий ритм',
       summary: 'Каждый 3-й навык отряда наносит +45% урона.',
     },
     basicSkill: {
-      id: 'harpoon_shot',
-      name: 'Гарпун-выстрел (Базовый)',
-      iconKey: 'icon_harpoon',
+      id: 'pierce_arrow',
+      name: 'Пронзающая стрела (Базовый)',
+      iconKey: 'icon_arrow',
       cooldownMs: 4500,
-      summary: 'Быстрый выстрел: пробивает броню (-40% на 5с) и копит +30% заряда. Через Призму бьёт всех!',
+      summary: 'Быстрый выстрел: пробивает броню (-40% на 5.5с) и копит +30% заряда. Через Призму бьёт всех!',
     },
     evolvedSkill: {
       id: 'spiral_mine',
-      name: 'Спиральная мина (100% заряда)',
+      name: 'Взрывная стрела-мина (100% заряда)',
       iconKey: 'icon_mine',
-      summary: 'Вешает мину на цель. Идеальный блок мгновенно детонирует её по ВСЕМ врагам с оглушением!',
+      summary: 'Вешает заряд на цель. Идеальный блок мгновенно детонирует его по ВСЕМ врагам с оглушением!',
     },
   },
   {
@@ -67,7 +69,7 @@ export const COMPANIONS = [
       id: 'shadow_step',
       name: 'Теневой шаг (100% заряда)',
       iconKey: 'icon_shadow_step',
-      summary: 'Сбивает КРАСНЫЙ каст и взрывает все стаки дебаффов! После Идеального блока (0.5с) → UNISON ×1.8 и возврат 50% заряда!',
+      summary: 'Сбивает КРАСНЫЙ каст и взрывает стаки дебаффов! После Идеального блока (0.5с) → UNISON ×1.8 и возврат 50% заряда!',
     },
   },
   {
@@ -90,7 +92,7 @@ export const COMPANIONS = [
       name: 'Кристальная призма (Базовый)',
       iconKey: 'icon_prism',
       cooldownMs: 5000,
-      summary: 'Ставит Призму на 6с: Гарпун Киры и отражённые фиолетовые лучи бьют ВСЕХ врагов (+30% заряда).',
+      summary: 'Ставит Призму на 6с: стрелы Лиры и отражённые фиолетовые лучи бьют ВСЕХ врагов (+30% заряда).',
     },
     evolvedSkill: {
       id: 'frost_chains',
