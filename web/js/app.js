@@ -6,7 +6,7 @@
 
 import { SoundEngine } from './audio/sfx.js';
 import { FLOOR_ENCOUNTERS } from './data/encounters.js';
-import { COMPANIONS } from './data/heroes.js';
+import { COMPANIONS, COMPANION_BY_ID } from './data/heroes.js';
 import {
   CAMPFIRE_PASSIVES,
   CODEX_ORDER,
@@ -426,10 +426,15 @@ function renderForkChoicesOnMap(fork, transition) {
         animateBranch: choice.branch,
         onAnimationComplete: () => {
           isAnimatingMap = false;
-          closeModalAndResume();
           engine.applyForkChoice(transition.nextFloorIndex, choice);
           codex.saveActiveRun(engine.exportRunState(transition.nextFloorIndex));
-          engine.startCombat();
+          if (choice.recruitImmediate) {
+            sfx.playVictory();
+            showModal('recruit', { heroId: choice.recruitImmediate });
+          } else {
+            closeModalAndResume();
+            engine.startCombat();
+          }
         },
       });
     });
@@ -443,25 +448,64 @@ function showModal(mode, opts = {}) {
   modalMode = mode;
   dom.overlay.classList.remove('hidden');
 
-  dom.prologueArt.classList.toggle('hidden', mode !== 'prologue' && mode !== 'campfire');
+  dom.prologueArt.classList.toggle('hidden', !['prologue', 'campfire', 'recruit'].includes(mode));
   dom.mapWrap.classList.toggle('hidden', mode !== 'map');
-  dom.forkChoices.classList.toggle('hidden', mode !== 'campfire' && !(mode === 'map' && opts.forkId));
+  dom.forkChoices.classList.toggle(
+    'hidden',
+    mode !== 'campfire' && mode !== 'recruit' && !(mode === 'map' && opts.forkId),
+  );
   dom.foundPageCard.classList.add('hidden');
   dom.modalLegend.classList.toggle('hidden', mode !== 'start' && mode !== 'pause');
   dom.tutorialToggleWrap.classList.toggle('hidden', mode !== 'start');
   dom.modalStats.classList.toggle('hidden', !['pause', 'victory', 'defeat'].includes(mode));
   dom.modalActions.classList.toggle('hidden', mode === 'campfire' || (mode === 'map' && Boolean(opts.forkId)));
-  dom.btnSecondary.classList.toggle('hidden', mode === 'victory' || mode === 'map');
+  dom.btnSecondary.classList.toggle('hidden', ['victory', 'map', 'recruit'].includes(mode));
 
   if (mode === 'prologue') {
     prologueSlideIdx = 0;
     dom.prologueDots.classList.remove('hidden');
     renderPrologueSlide();
     telegram.setBackButton(null);
+  } else if (mode === 'recruit') {
+    const def = COMPANION_BY_ID[opts.heroId];
+    dom.imgPrologue.src = sharedSpriteBank.toDataUrl(def.spriteIdle, 3);
+    dom.prologueDots.classList.add('hidden');
+    dom.modalEyebrow.textContent = `НОВЫЙ ГЕРОЙ В ОТРЯДЕ · КЛАВИША ${def.keyHint}`;
+    dom.modalTitle.textContent = `${def.name.toUpperCase()} — ${def.role.toUpperCase()}`;
+    dom.modalDesc.innerHTML =
+      'Накопи <b>100% заряда</b> (Идеальными блоками и базовым навыком), чтобы пиктограмма сменилась на <b>Навык II</b>!';
+
+    const ico1 = sharedSpriteBank.toDataUrl(def.basicSkill.iconKey, 2);
+    const ico2 = sharedSpriteBank.toDataUrl(def.evolvedSkill.iconKey, 2);
+    dom.forkChoices.innerHTML = `
+      <div class="recruit-skill-row">
+        <span class="recruit-ico-box"><img class="px-img" src="${ico1}" width="26" height="26" alt="" /></span>
+        <span class="recruit-skill-copy">
+          <strong>[I] ${def.basicSkill.name}</strong>
+          ${def.basicSkill.summary}
+        </span>
+      </div>
+      <div class="recruit-skill-row tier2">
+        <span class="recruit-ico-box"><img class="px-img" src="${ico2}" width="26" height="26" alt="" /></span>
+        <span class="recruit-skill-copy">
+          <strong>[II] ${def.evolvedSkill.name}</strong>
+          ${def.evolvedSkill.summary}
+        </span>
+      </div>
+      <div class="recruit-skill-row passive">
+        <span class="recruit-ico-box">★</span>
+        <span class="recruit-skill-copy">
+          <strong>ПАССИВКА · ${def.passive.name}</strong>
+          ${def.passive.summary}
+        </span>
+      </div>
+    `;
+    dom.btnPrimary.textContent = `В БОЙ С ${def.name.toUpperCase()}!`;
+    telegram.setBackButton(null);
   } else if (mode === 'start') {
     const saved = codex.loadActiveRun();
     dom.chkTutorial.checked = tutorial.enabled;
-    dom.modalEyebrow.textContent = `AEGIS v0.5 · 30 ЭТАЖЕЙ`;
+    dom.modalEyebrow.textContent = `AEGIS v0.6 · 30 ЭТАЖЕЙ`;
     dom.modalTitle.textContent = 'ЩИТ ПРОРЫВА';
     dom.modalDesc.innerHTML = saved && saved.floorIndex > 0
       ? `Сохранён поход на <b>Этаж ${saved.floorIndex + 1} / ${FLOOR_ENCOUNTERS.length}</b> (отряд: ${1 + (saved.recruitedIds?.length || 0)}). Можешь продолжить или начать заново.`
@@ -1103,6 +1147,9 @@ function bindEvents() {
           engine.startCombat();
         },
       });
+    } else if (modalMode === 'recruit') {
+      closeModalAndResume();
+      engine.startCombat();
     } else if (modalMode === 'pause') {
       closeModalAndResume();
     } else if (modalMode === 'victory') {
