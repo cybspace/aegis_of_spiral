@@ -21,12 +21,12 @@
     <header class="top-bar">
       <div class="floor-badge">
         <span class="biome-tag" id="biome-label">ИЗУМРУДНЫЙ ПЕРЕВАЛ</span>
-        <strong class="floor-title" id="floor-label">ЭТАЖ 1 / 4</strong>
+        <strong class="floor-title" id="floor-label">ЭТАЖ 1 / 30</strong>
       </div>
       <div class="top-actions">
         <button id="btn-codex" class="px-icon-btn codex-btn" type="button" aria-label="Дневник" title="Найденные страницы">
           <img id="img-codex" class="px-img" alt="" width="22" height="22" />
-          <span id="codex-count" class="codex-badge">0/5</span>
+          <span id="codex-count" class="codex-badge">0/7</span>
         </button>
         <button id="btn-sound" class="px-icon-btn" type="button" aria-label="Звук" title="Звук">
           <img id="img-sound" class="px-img" alt="" width="24" height="24" />
@@ -143,7 +143,7 @@
       </div>
     </div>
 
-    <!-- Pixel Main Overlay Modal (Prologue / Start / Fork Choice / Pause / Victory / Defeat) -->
+    <!-- Pixel Main Overlay Modal (Prologue / Start / Tower Map / Campfire / Pause / Victory / Defeat) -->
     <div id="overlay" class="overlay">
       <div class="px-modal-card" id="modal-card">
         <div class="prologue-art hidden" id="prologue-art">
@@ -151,11 +151,15 @@
           <div class="prologue-dots" id="prologue-dots"></div>
         </div>
 
-        <div class="modal-eyebrow" id="modal-eyebrow">AEGIS v0.4</div>
+        <div class="map-wrap hidden" id="map-wrap">
+          <canvas id="map-canvas"></canvas>
+        </div>
+
+        <div class="modal-eyebrow" id="modal-eyebrow">AEGIS v0.5</div>
         <h1 class="modal-title" id="modal-title">ЩИТ ПРОРЫВА</h1>
         <p class="modal-desc" id="modal-desc"></p>
 
-        <!-- Parchment card when a strange Surface World Codex page is discovered -->
+        <!-- Parchment card (ALWAYS unlocks on lore/note floors — never gated behind choices!) -->
         <div class="parchment-card hidden" id="found-page-card">
           <div class="parchment-head">
             <span class="parchment-tag" id="found-page-num">СТР. 07</span>
@@ -164,7 +168,7 @@
           <p class="parchment-text" id="found-page-text"></p>
         </div>
 
-        <!-- Branching Fork Choices (2 selectable path cards) -->
+        <!-- Branching Fork Choices OR Campfire Passive Skill Choices -->
         <div class="fork-choices hidden" id="fork-choices"></div>
 
         <ul class="legend-list" id="modal-legend">

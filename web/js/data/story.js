@@ -1,6 +1,7 @@
 /**
- * Narrative Data: Prologue Lore, Branching Floor Forks, Archer Rescue Choice,
- * and Mysterious Codex Pages about the destroyed Surface World.
+ * Narrative Data: Prologue Lore, Always-Unlocked Codex Pages (6 paced pages across 30 floors),
+ * Branching Recruit Forks (Floors 12, 17, 23 — note/lore ALWAYS unlocks regardless of choice!),
+ * and Campfire Passive Upgrades every 10 Floors (10, 20, 30).
  */
 
 export const PROLOGUE_SLIDES = [
@@ -8,188 +9,316 @@ export const PROLOGUE_SLIDES = [
     eyebrow: 'ХРОНИКИ ПОДЗЕМЕЛЬЯ · 1/3',
     title: 'ВЕКА ПОД ЗЕМЛЁЙ',
     iconKey: 'icon_book',
-    text: 'Последние несколько сотен лет люди живут глубоко под землёй. Никто уже не помнит, как и почему мы оказались здесь — старые хроники истлели, а в глубине выросла целая деревня.',
+    text: 'Последние несколько сотен лет люди живут глубоко под землёй. Никто уже не помнит, как это случилось, но в глубине обустроена целая деревня.',
   },
   {
     eyebrow: 'ХРОНИКИ ПОДЗЕМЕЛЬЯ · 2/3',
     title: 'БАШНЯ К ПОВЕРХНОСТИ',
     iconKey: 'icon_tower',
-    text: 'Единственный выход наверх — исполинская Башня, уходящая в неизвестность. Её этажи кишат бесчисленными полчищами монстров, но смельчаки выходят на нижние ярусы за едой и древним лутом.',
+    text: 'Выход на поверхность — гигантская Башня, наполненная бесчисленными полчищами монстров. Смельчаки выбираются на первые этажи за доступным лутом и едой.',
   },
   {
     eyebrow: 'ХРОНИКИ ПОДЗЕМЕЛЬЯ · 3/3',
     title: 'МОЙ ПЕРВЫЙ ДЕНЬ',
     iconKey: 'icon_shield',
-    text: 'В руках у меня лишь тяжёлый щит со старым буром-ядром. Сегодня — первый день, когда я сам переступлю порог Башни. Пора узнать, что скрывается наверху.',
+    text: 'В моих руках лишь массивный щит с древним буром-ядром. Сегодня — первый день, когда я сам отправлюсь в эту Башню.',
   },
 ];
 
-/** @type {Record<string, { id: string, num: string, title: string, excerpt: string, floorHint: string }>} */
+/**
+ * 6 Mysterious Surface World Pages — ALWAYS discovered on fixed milestone floors (3, 7, 15, 24, 28, 30)
+ * plus the Archer's Distress Note on Floor 12 (also ALWAYS readable regardless of route choice!).
+ */
 export const CODEX_PAGES = {
   page_1: {
     id: 'page_1',
     num: 'СТР. 07',
     title: 'ОБРЫВОК О НЕБЕ',
-    floorHint: 'Этаж 1',
+    floorHint: 'Этаж 3',
     excerpt:
-      '«...мы ещё помнили, как пахнет дождь без потолка над головой. В тот вечер горизонт стал цвета расплавленной меди, а птицы перестали петь за час до первого гула...»',
+      '«...мы ещё помнили, как пахнет дождь без каменного потолка над головой. В тот вечер горизонт стал цвета меди, а птицы умолкли за час до гула...»',
   },
   page_2: {
     id: 'page_2',
     num: 'СТР. 14',
     title: 'ЗАПИСЬ О БИОСФЕРЕ',
-    floorHint: 'Развилка 1 (Спасение)',
+    floorHint: 'Этаж 7',
     excerpt:
-      '«...почему глубоко под камнем растут сосны и тянутся снежные вершины? Этот ярус не настоящий лес — кто-то законсервировал кусок прежнего мира внутри стен Башни, как музей...»',
+      '«...почему глубоко под землёй растут сосны и тянутся снежные вершины? Нижний ярус — не настоящий лес, а законсервированный купол-память о прежнем мире...»',
+  },
+  note_lira: {
+    id: 'note_lira',
+    num: 'ЗАПИСКА',
+    title: 'ПИСЬМО ЛУЧНИЦЫ ЛИРЫ',
+    floorHint: 'Этаж 12 (Развилка)',
+    excerpt:
+      '«Если кто-то это прочтёт — прошу, приди ко мне на помощь! Меня зажали в боковом гроте Цеха, стрелы почти на исходе... — Лира»',
   },
   page_3: {
     id: 'page_3',
     num: 'СТР. 23',
     title: 'ДЕНЬ РАЗЛОМА',
-    floorHint: 'Развилка 1 (Опасный путь)',
+    floorHint: 'Этаж 15',
     excerpt:
-      '«...катастрофа не пришла из недр — она упала сверху. Города на Поверхности обратились в стеклянную пыль за три рассвета. Приказ Совета: запечатать Колонну и стереть память у второго поколения...»',
+      '«...катастрофа пришла не из недр — она упала сверху. Города на Поверхности обратились в стеклянную пыль за три рассвета. Приказ Совета: запечатать Колонну...»',
   },
   page_4: {
     id: 'page_4',
     num: 'СТР. 31',
     title: 'АРХИТЕКТОРЫ БАШНИ',
-    floorHint: 'Развилка 2',
+    floorHint: 'Этаж 24',
     excerpt:
-      '«...чудовища и автоматоны не захватывали Башню. Они — её иммунитет. Стражи запрограммированы не пускать никого наружу, пока датчики Поверхности показывают красный код...»',
+      '«...монстры и големы не захватывали Башню — они её иммунитет. Стражи созданы, чтобы не пускать людей наружу, пока датчики Поверхности горят красным...»',
   },
   page_5: {
     id: 'page_5',
-    num: 'СТР. 42',
-    title: 'ПРОТОКОЛ ПРОРЫВА',
-    floorHint: 'Победа над Стражем',
+    num: 'СТР. 39',
+    title: 'ЛОЖНОЕ СОЛНЦЕ',
+    floorHint: 'Этаж 28',
     excerpt:
-      '«...если кто-то со Щитом-буром дойдёт до Стража Потолка — значит, внизу снова родились те, кто хочет увидеть небо. Потолок первого купола пробит. Выше — Цех Големов и ответ, жива ли Поверхность...»',
+      '«...мы поднялись в Сады и поверили, что вышли наружу. Но солнце здесь — кристалл под куполом. Настоящий прорыв лежит выше 30-го этажа...»',
+  },
+  page_6: {
+    id: 'page_6',
+    num: 'СТР. 42',
+    title: 'ПРОТОКОЛ ПОВЕРХНОСТИ',
+    floorHint: 'Этаж 30 (Босс)',
+    excerpt:
+      '«...Архонт Потолка пал. Впервые за сотни лет створки верхнего люка дрогнули — сквозь трещину потянуло свежим ветром. Поверхность жива...»',
   },
 };
 
-export const CODEX_ORDER = ['page_1', 'page_2', 'page_3', 'page_4', 'page_5'];
+export const CODEX_ORDER = ['page_1', 'page_2', 'note_lira', 'page_3', 'page_4', 'page_5', 'page_6'];
 
 /**
- * Branching story forks shown AFTER clearing floors 1, 2, and 3.
- * Each fork presents 2 concrete choices with distinct story, party recruits,
- * enemy difficulty, run perks, and Codex pages!
+ * Branching Story Forks — NEVER gate lore behind skipping a rescue!
+ * On Fork 12, Archer Lira's note ALWAYS opens first; the player simply chooses:
+ *   Left branch = Rescue & recruit ally
+ *   Right branch = Skip ally & take harder ascent (+solo combat perk)
  */
-export const FLOOR_FORKS = {
-  // After Floor 1 -> Leading into Floor 2 (THE ARCHER RESCUE CHOICE!)
-  1: {
-    eyebrow: 'РАЗВИЛКА ПОСЛЕ ЭТАЖА 1',
-    title: 'ЗАПИСКА НА КАМЕННОМ СТОЛБЕ',
+export const STORY_FORKS = {
+  fork_lira: {
+    id: 'fork_lira',
+    triggerAfterFloor: 11,
+    eyebrow: 'РАЗВИЛКА ПЕРЕД ЭТАЖОМ 12',
+    title: 'ЗАПИСКА ЛУЧНИЦЫ',
+    alwaysUnlockPageId: 'note_lira',
     story:
-      'Тропа расходится надвое. В кору старой сосны вбита стрела с примятым листком: <b>«Если кто-то это прочтёт — я зажата в боковом гроте, стрелы на исходе. Помогите... — Лира»</b>.',
-    foundPageId: 'page_1',
+      'На развилке в балку вбита стрела с запиской от лучницы Лиры. Ты можешь свернуть в боковой грот на помощь — или продолжить подъём в одиночку.',
     choices: [
       {
         id: 'rescue_lira',
-        tag: 'СПАСЕНИЕ',
+        branch: 'left',
+        tag: 'СПАСТИ НАПАРНИЦУ',
         tagTone: 'good',
         title: 'ПОЙТИ НА ПОМОЩЬ ЛИРЕ',
-        desc: 'Свернуть в боковой грот: ты прикрываешь лучницу щитом, и <b>Лира сразу вступает в отряд</b> (стрелы + взрывная мина).',
+        desc: 'Свернуть в боковой грот и прикрыть лучницу щитом. <b>Лира вступит в отряд!</b>',
         iconKey: 'icon_arrow',
-        rewardText: '+ Напарница Лира · Обычная сложность',
-        nextFloorIndex: 1,
+        rewardText: '+ Лира (Лучница) · Обычный бой',
         recruitImmediate: 'lira',
-        pageOnClear: 'page_2',
         difficulty: { hpMult: 1.0, dmgMult: 1.0 },
         perk: null,
       },
       {
         id: 'skip_lira_hard',
-        tag: 'РИСК · СЛОЖНЕЕ',
+        branch: 'right',
+        tag: 'СЛОЖНЫЙ ПУТЬ',
         tagTone: 'danger',
-        title: 'ИДТИ ДАЛЬШЕ НАВЕРХ',
-        desc: 'Не сворачивать в грот и подняться напрямик на опасный ярус в одиночку. Враги злее, но ты закалишь щит и найдёшь тайную страницу.',
+        title: 'ИДТИ ДАЛЬШЕ ОДНОМУ',
+        desc: 'Не сворачивать в грот и пойти сразу на усиленный ярус в одиночку.',
         iconKey: 'icon_shield',
-        rewardText: 'Без Лиры · Враги +25% · +20 HP и +25% контратака',
-        nextFloorIndex: 1,
-        recruitOnClear: null,
-        pageOnClear: 'page_3',
+        rewardText: 'Без Лиры · Враги +25% · +20 HP и +20% контратака',
+        recruitImmediate: null,
         difficulty: { hpMult: 1.25, dmgMult: 1.15 },
-        perk: { bonusMaxHp: 20, counterDmgMult: 1.25, label: 'Закалка одиночки' },
+        perk: { bonusMaxHp: 20, counterDmgMult: 1.2 },
       },
     ],
   },
 
-  // After Floor 2 -> Leading into Floor 3
-  2: {
-    eyebrow: 'РАЗВИЛКА ПОСЛЕ ЭТАЖА 2',
-    title: 'ТЕНЕВОЙ ПРОХОД ИЛИ АРХИВ',
+  fork_ren: {
+    id: 'fork_ren',
+    triggerAfterFloor: 16,
+    eyebrow: 'РАЗВИЛКА ПЕРЕД ЭТАЖОМ 17',
+    title: 'ТЕНЕВОЙ КОРИДОР',
+    alwaysUnlockPageId: null,
     story:
-      'Впереди — руины древнего поста. Из боковой расщелины доносится звон клинков беглого ассасина, а прямо по курсу зияет вход в охраняемый архив.',
-    foundPageId: null,
+      'За стеной слышен звон парных кинжалов — беглый надзиратель-зверолюд Рен отбивается от автоматонов.',
     choices: [
       {
         id: 'recruit_ren',
-        tag: 'СОЮЗНИК',
+        branch: 'left',
+        tag: 'СПАСТИ НАПАРНИКА',
         tagTone: 'good',
-        title: 'ПОМОЧЬ БЕГЛОМУ АССАСИНУ',
-        desc: 'Прорваться через теневой коридор: <b>Рен сразу вступит в бой</b> (сбивает красные касты и даёт UNISON).',
+        title: 'ПОМОЧЬ РЕНУ',
+        desc: 'Прорваться в теневой проход: <b>Рен присоединится к отряду</b> (кровотечение, сбитие красных и UNISON).',
         iconKey: 'icon_shadow_step',
-        rewardText: '+ Напарник Рен · Страница архива',
-        nextFloorIndex: 2,
+        rewardText: '+ Рен (Ассасин) · Обычный бой',
         recruitImmediate: 'ren',
-        pageOnClear: 'page_4',
         difficulty: { hpMult: 1.0, dmgMult: 1.0 },
         perk: null,
       },
       {
-        id: 'raid_archive_hard',
-        tag: 'СЛОЖНЫЙ ЯРУС',
+        id: 'skip_ren_hard',
+        branch: 'right',
+        tag: 'СЛОЖНЫЙ ПУТЬ',
         tagTone: 'danger',
-        title: 'ПРОРВАТЬСЯ В АРХИВ',
-        desc: 'Пойти в лоб на усиленную охрану архива без Рена, но забрать древний усилитель Спирали (+35% к набору Спирали).',
+        title: 'ИДТИ ЧЕРЕЗ ГЛАВНЫЙ ЦЕХ',
+        desc: 'Пробиться напрямую через усиленную охрану без Рена, забрав резонатор Спирали.',
         iconKey: 'icon_overdrive',
-        rewardText: 'Без Рена · Враги +25% · Спираль +35%',
-        nextFloorIndex: 2,
+        rewardText: 'Без Рена · Враги +25% · Спираль +30%',
         recruitImmediate: null,
-        pageOnClear: 'page_4',
         difficulty: { hpMult: 1.25, dmgMult: 1.15 },
-        perk: { spiralGainMult: 1.35, label: 'Резонатор Спирали' },
+        perk: { spiralGainMult: 1.3 },
       },
     ],
   },
 
-  // After Floor 3 -> Leading into Floor 4 (Boss)
-  3: {
-    eyebrow: 'РАЗВИЛКА ПЕРЕД СТРАЖЕМ ПОТОЛКА',
-    title: 'СВЯТИЛИЩЕ ИШТАР ИЛИ ШТУРМ',
+  fork_elias: {
+    id: 'fork_elias',
+    triggerAfterFloor: 22,
+    eyebrow: 'РАЗВИЛКА ПЕРЕД ЭТАЖОМ 23',
+    title: 'СВЯТИЛИЩЕ ИШТАР',
+    alwaysUnlockPageId: null,
     story:
-      'Над кронами деревьев виден гигантский купол-потолок и его Страж. У подножия светится алтарь жреца Элиаса, готового поддержать прорыв.',
-    foundPageId: null,
+      'В тени хрустальных деревьев стоит жрец Элиас, выживший из прошлой экспедиции. Он готов идти на штурм купола вместе с тобой.',
     choices: [
       {
         id: 'recruit_elias',
-        tag: 'СОЮЗНИК + ХИЛ',
+        branch: 'left',
+        tag: 'ПРИНЯТЬ В ОТРЯД',
         tagTone: 'good',
-        title: 'ЗАЙТИ В СВЯТИЛИЩЕ ИШТАР',
-        desc: '<b>Элиас присоединится к отряду</b> (Призма и Заморозка) и восстановит <b>+35 HP</b> перед битвой со Стражем.',
+        title: 'ВЗЯТЬ ЭЛИАСА В ОТРЯД',
+        desc: '<b>Элиас присоединится к отряду</b> (Кристальная призма и Ледяные оковы) и вылечит +30 HP.',
         iconKey: 'icon_prism',
-        rewardText: '+ Напарник Элиас · +35 HP',
-        nextFloorIndex: 3,
+        rewardText: '+ Элиас (Маг Иштар) · +30 HP',
         recruitImmediate: 'elias',
-        pageOnClear: 'page_5',
         difficulty: { hpMult: 1.0, dmgMult: 1.0 },
-        perk: { healNow: 35 },
+        perk: { healNow: 30 },
       },
       {
-        id: 'direct_assault_boss',
-        tag: 'ПРЯМОЙ ШТУРМ',
+        id: 'skip_elias_hard',
+        branch: 'right',
+        tag: 'СЛОЖНЫЙ ПУТЬ',
         tagTone: 'danger',
-        title: 'ШТУРМОВАТЬ С ХОДУ',
-        desc: 'Не тратить время на алтарь: врываешься к усиленному Стражу без Элиаса, но со <b>100% Спирали (Овердрайв готов с 1-й секунды!)</b>.',
+        title: 'ИДТИ НАПРЯМИК',
+        desc: 'Отказаться от помощи мага и ускорить подъём через усиленных рыцарей.',
         iconKey: 'icon_impulse',
-        rewardText: 'Без Элиаса · Старт со 100% Спирали',
-        nextFloorIndex: 3,
+        rewardText: 'Без Элиаса · Враги +20% · +25% урон щита',
         recruitImmediate: null,
-        pageOnClear: 'page_5',
-        difficulty: { hpMult: 1.15, dmgMult: 1.1 },
-        perk: { startSpiral: 100, healNow: 25 },
+        difficulty: { hpMult: 1.2, dmgMult: 1.12 },
+        perk: { counterDmgMult: 1.25 },
       },
     ],
   },
 };
+
+/**
+ * Campfire Passive Skills offered every 10 floors (after Boss 10, Boss 20, Boss 30).
+ * Matches user spec:
+ * - Shieldbearer's 3rd skill (Overdrive) can gain Healing OR Extra Damage!
+ * - Archer Lira's bomb shockwave can Heal party slightly OR Deal Extra Damage!
+ * - Extra options for Ren / Elias if recruited!
+ */
+export const CAMPFIRE_PASSIVES = {
+  shield_overdrive_heal: {
+    id: 'shield_overdrive_heal',
+    heroId: 'hero',
+    heroName: 'Щитоносец',
+    iconKey: 'icon_overdrive',
+    tone: 'good',
+    title: 'СВЕТ ОВЕРДРАЙВА (ХИЛ)',
+    desc: '3-й скилл (Овердрайв) лечит отряд на <b>+26 HP</b> при активации и <b>+5 HP</b> за каждый Идеальный блок в Овердрайве.',
+  },
+  shield_overdrive_dmg: {
+    id: 'shield_overdrive_dmg',
+    heroId: 'hero',
+    heroName: 'Щитоносец',
+    iconKey: 'icon_impulse',
+    tone: 'danger',
+    title: 'БУРОВОЙ ВИХРЬ (УРОН)',
+    desc: '3-й скилл (Овердрайв) бьёт волной <b>×2.5 урона</b> по всем врагам и усиливает контратаки в Овердрайве на <b>+40%</b>.',
+  },
+  lira_mine_heal: {
+    id: 'lira_mine_heal',
+    heroId: 'lira',
+    heroName: 'Лира (Лучница)',
+    iconKey: 'icon_mine',
+    tone: 'good',
+    title: 'ЦЕЛЕБНАЯ ВОЛНА БОМБЫ',
+    desc: 'Взрывная волна бомбы-мины Лиры лечит отряд на <b>+15 HP</b> (и <b>+24 HP</b> при супер-детонации Идеальным блоком!).',
+  },
+  lira_mine_dmg: {
+    id: 'lira_mine_dmg',
+    heroId: 'lira',
+    heroName: 'Лира (Лучница)',
+    iconKey: 'icon_arrow',
+    tone: 'danger',
+    title: 'ОСКОЛОЧНЫЙ ЗАРЯД БОМБЫ',
+    desc: 'Взрывная волна бомбы-мины Лиры наносит на <b>+60% больше урона</b> всем врагам.',
+  },
+  ren_step_heal: {
+    id: 'ren_step_heal',
+    heroId: 'ren',
+    heroName: 'Рен (Ассасин)',
+    iconKey: 'icon_shadow_step',
+    tone: 'good',
+    title: 'ТЕНЕВОЙ ПОКРОВ',
+    desc: 'Теневой шаг Рена восстанавливает <b>+16 HP</b> отряду при каждом применении.',
+  },
+  ren_step_dmg: {
+    id: 'ren_step_dmg',
+    heroId: 'ren',
+    heroName: 'Рен (Ассасин)',
+    iconKey: 'icon_slash',
+    tone: 'danger',
+    title: 'КРОВАВАЯ ЖАТВА',
+    desc: 'Теневой шаг Рена наносит на <b>+45% больше урона</b> за все накопленные стаки кровотечения.',
+  },
+  elias_prism_power: {
+    id: 'elias_prism_power',
+    heroId: 'elias',
+    heroName: 'Элиас (Маг)',
+    iconKey: 'icon_prism',
+    tone: 'good',
+    title: 'РЕЗОНАНС ИШТАР',
+    desc: 'Кристальная призма держится 9с, а Ледяные оковы дополнительно лечат <b>+18 HP</b> отряду.',
+  },
+};
+
+/**
+ * Pick 2-3 relevant Campfire Passive choices for a given campfire milestone (floor 10, 20, or 30),
+ * filtering out already owned passives and unavailable companions.
+ * @param {number} floor
+ * @param {Set<string>} recruitedIds
+ * @param {Set<string>} ownedPassives
+ */
+export function getCampfireChoices(floor, recruitedIds, ownedPassives) {
+  const pool = [];
+
+  if (floor === 10) {
+    // Campfire 1 (after Solo Boss 1): choose Shieldbearer's 3rd skill passive (Heal vs Extra Damage)!
+    pool.push('shield_overdrive_heal', 'shield_overdrive_dmg');
+  } else if (floor === 20) {
+    // Campfire 2: Archer Lira's Bomb Wave passive (Heal vs Extra Damage) if recruited, plus Shieldbearer/Ren fallback!
+    if (recruitedIds.has('lira')) {
+      pool.push('lira_mine_heal', 'lira_mine_dmg');
+    }
+    if (recruitedIds.has('ren')) {
+      pool.push('ren_step_dmg');
+    }
+    pool.push('shield_overdrive_heal', 'shield_overdrive_dmg');
+  } else {
+    // Campfire 3 (Floor 30): remaining strong passives across active party!
+    if (recruitedIds.has('lira')) pool.push('lira_mine_heal', 'lira_mine_dmg');
+    if (recruitedIds.has('ren')) pool.push('ren_step_heal', 'ren_step_dmg');
+    if (recruitedIds.has('elias')) pool.push('elias_prism_power');
+    pool.push('shield_overdrive_heal', 'shield_overdrive_dmg');
+  }
+
+  const unique = [...new Set(pool)]
+    .filter((id) => !ownedPassives.has(id))
+    .map((id) => CAMPFIRE_PASSIVES[id])
+    .filter(Boolean);
+
+  return unique.slice(0, 3);
+}

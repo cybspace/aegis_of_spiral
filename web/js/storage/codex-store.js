@@ -1,11 +1,12 @@
 /**
- * Local Codex & Prologue persistence (stored cleanly outside 60 FPS loop).
+ * Local Codex, Prologue & Mid-Run Autosave persistence (strictly outside 60 FPS loop).
  */
 
 import { CODEX_ORDER, CODEX_PAGES } from '../data/story.js';
 
-const CODEX_KEY = 'aegis_codex_pages_v1';
+const CODEX_KEY = 'aegis_codex_pages_v2';
 const PROLOGUE_KEY = 'aegis_prologue_seen_v1';
+const ACTIVE_RUN_KEY = 'aegis_active_run_v1';
 
 export class CodexStore {
   constructor() {
@@ -50,10 +51,6 @@ export class CodexStore {
     }
   }
 
-  /**
-   * Unlock a Codex page by ID. Returns true if it was newly discovered!
-   * @param {string} pageId
-   */
   unlockPage(pageId) {
     if (!pageId || !CODEX_PAGES[pageId]) return false;
     if (this.unlocked.has(pageId)) return false;
@@ -72,5 +69,33 @@ export class CodexStore {
 
   getTotal() {
     return CODEX_ORDER.length;
+  }
+
+  saveActiveRun(snapshot) {
+    try {
+      localStorage.setItem(ACTIVE_RUN_KEY, JSON.stringify(snapshot));
+    } catch {
+      // ignore
+    }
+  }
+
+  loadActiveRun() {
+    try {
+      const raw = localStorage.getItem(ACTIVE_RUN_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed.floorIndex !== 'number') return null;
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  clearActiveRun() {
+    try {
+      localStorage.removeItem(ACTIVE_RUN_KEY);
+    } catch {
+      // ignore
+    }
   }
 }

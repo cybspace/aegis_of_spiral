@@ -15,7 +15,7 @@ import { sharedSpriteBank } from './pixel-sprites.js';
  * to be scaled up with nearest-neighbor (imageSmoothingEnabled = false).
  * @param {'normal' | 'overdrive' | 'frost'} mood
  */
-function createPixelBackdrop(mood) {
+function createPixelBackdrop(biomeId, mood) {
   const w = 160;
   const h = 110;
   const c = document.createElement('canvas');
@@ -24,13 +24,18 @@ function createPixelBackdrop(mood) {
   const ctx = c.getContext('2d');
   if (!ctx) return c;
 
-  // 1. Banded pixel sky
-  const skyBands =
-    mood === 'overdrive'
-      ? ['#1c1428', '#351c30', '#5e2b24', '#9c4c26', '#d97706', '#fbbf24']
-      : mood === 'frost'
-        ? ['#0b1629', '#10243f', '#17375c', '#1e4e7a', '#2c6d99', '#67a9cf']
-        : ['#102138', '#173352', '#1f4a6b', '#2d6a82', '#4c8f96', '#84b8a8'];
+  // 1. Banded pixel sky per biome & combat mood
+  let skyBands = ['#102138', '#173352', '#1f4a6b', '#2d6a82', '#4c8f96', '#84b8a8'];
+  if (biomeId === 'foundry') {
+    skyBands = ['#1a1014', '#2e1819', '#4f241c', '#7c371f', '#b45309', '#d97706'];
+  } else if (biomeId === 'gardens') {
+    skyBands = ['#140f29', '#25194a', '#3d246c', '#5b2f82', '#9d4d82', '#e0a96d'];
+  }
+  if (mood === 'overdrive') {
+    skyBands = ['#1c1428', '#351c30', '#5e2b24', '#9c4c26', '#d97706', '#fbbf24'];
+  } else if (mood === 'frost') {
+    skyBands = ['#0b1629', '#10243f', '#17375c', '#1e4e7a', '#2c6d99', '#67a9cf'];
+  }
 
   const bandH = Math.ceil(68 / skyBands.length);
   skyBands.forEach((col, i) => {
@@ -38,59 +43,76 @@ function createPixelBackdrop(mood) {
     ctx.fillRect(0, i * bandH, w, bandH);
   });
 
-  // Pixel sun / moon glow on horizon
+  // Sun / False Sun Crystal
   ctx.fillStyle = mood === 'frost' ? '#e0f2fe' : '#fef08a';
   ctx.fillRect(118, 16, 10, 10);
   ctx.fillStyle = mood === 'frost' ? 'rgba(186,230,253,0.35)' : 'rgba(254,240,138,0.32)';
   ctx.fillRect(115, 13, 16, 16);
 
-  // Crisp pixel clouds
-  const cloudColor = mood === 'overdrive' ? '#fde68a' : '#dbeafe';
+  // Clouds
+  const cloudColor =
+    biomeId === 'foundry' ? '#fdba74' : biomeId === 'gardens' ? '#f5d0fe' : '#dbeafe';
   const drawCloud = (cx, cy, len) => {
     ctx.fillStyle = cloudColor;
     ctx.fillRect(cx, cy, len, 3);
     ctx.fillRect(cx + 3, cy - 2, Math.max(4, len - 6), 2);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.18)';
-    ctx.fillRect(cx + 1, cy + 2, len - 2, 1);
   };
   drawCloud(14, 14, 22);
   drawCloud(56, 22, 18);
   drawCloud(92, 11, 20);
 
-  // 2. Far jagged snow-capped pixel mountains
+  // 2. Jagged mountain peaks
   const drawMountain = (peakX, peakY, halfW, shadeL, shadeR, snowCol) => {
     for (let row = 0; row <= 84 - peakY; row++) {
       const y = peakY + row;
       const span = Math.floor((row / (84 - peakY)) * halfW);
-      // Left sunlit face
       ctx.fillStyle = shadeL;
       ctx.fillRect(peakX - span, y, span + 1, 1);
-      // Right shadow face
       ctx.fillStyle = shadeR;
       ctx.fillRect(peakX + 1, y, span, 1);
-      // Snow cap near top
       if (row < 11) {
         const snowSpan = Math.max(1, span - (row % 2));
         ctx.fillStyle = snowCol;
         ctx.fillRect(peakX - snowSpan, y, snowSpan + 1, 1);
-        ctx.fillStyle = mood === 'overdrive' ? '#fed7aa' : '#cbd5e1';
-        ctx.fillRect(peakX + 1, y, Math.max(1, Math.floor(snowSpan * 0.7)), 1);
       }
     }
   };
 
-  const mtnL = mood === 'overdrive' ? '#57404e' : mood === 'frost' ? '#365878' : '#3a556e';
-  const mtnR = mood === 'overdrive' ? '#362434' : mood === 'frost' ? '#1f3752' : '#23364b';
-  const snow = mood === 'overdrive' ? '#fef3c7' : '#f1f5f9';
+  const mtnL =
+    biomeId === 'foundry' ? '#5c3b2e' : biomeId === 'gardens' ? '#524375' : '#3a556e';
+  const mtnR =
+    biomeId === 'foundry' ? '#36211a' : biomeId === 'gardens' ? '#2c2247' : '#23364b';
+  const snow = biomeId === 'foundry' ? '#fed7aa' : biomeId === 'gardens' ? '#fef08a' : '#f1f5f9';
 
   drawMountain(26, 24, 34, mtnL, mtnR, snow);
   drawMountain(76, 18, 42, mtnL, mtnR, snow);
   drawMountain(134, 26, 36, mtnL, mtnR, snow);
 
-  // 3. Mid-ground evergreen ridge & layered pine forest skyline
-  const ridgeFar = mood === 'frost' ? '#17384d' : '#1b4738';
-  const ridgeMid = mood === 'frost' ? '#112a3d' : '#143828';
-  const ridgeNear = mood === 'frost' ? '#0c1f30' : '#0e281d';
+  // 3. Mid-ground ridge (pine forest / foundry spires / garden cypresses)
+  const ridgeFar =
+    mood === 'frost'
+      ? '#17384d'
+      : biomeId === 'foundry'
+        ? '#3b241d'
+        : biomeId === 'gardens'
+          ? '#1e4238'
+          : '#1b4738';
+  const ridgeMid =
+    mood === 'frost'
+      ? '#112a3d'
+      : biomeId === 'foundry'
+        ? '#261714'
+        : biomeId === 'gardens'
+          ? '#15302a'
+          : '#143828';
+  const ridgeNear =
+    mood === 'frost'
+      ? '#0c1f30'
+      : biomeId === 'foundry'
+        ? '#18100e'
+        : biomeId === 'gardens'
+          ? '#0f221e'
+          : '#0e281d';
 
   ctx.fillStyle = ridgeFar;
   for (let x = 0; x < w; x += 2) {
@@ -98,19 +120,16 @@ function createPixelBackdrop(mood) {
     ctx.fillRect(x, hgt, 2, h - hgt);
   }
 
-  // Individual jagged pixel pine silhouettes along the mid ridge
   ctx.fillStyle = ridgeMid;
   for (let x = 2; x < w; x += 7) {
     const baseY = 60 + ((x * 13) % 7);
     const treeH = 12 + ((x * 5) % 6);
     for (let r = 0; r < treeH; r++) {
-      const half = Math.floor((r / treeH) * 4);
+      const half = biomeId === 'foundry' ? 2 : Math.floor((r / treeH) * 4);
       ctx.fillRect(x - half, baseY - treeH + r, half * 2 + 1, 1);
     }
   }
   ctx.fillRect(0, 62, w, h - 62);
-
-  // Deep forest floor backdrop behind isometric island
   ctx.fillStyle = ridgeNear;
   ctx.fillRect(0, 74, w, h - 74);
 
@@ -135,12 +154,18 @@ export class ArenaRenderer {
     /** @type {Array<{ id: string, x: number, y: number, r: number }>} */
     this.enemyHitboxes = [];
 
-    /** @type {Record<string, HTMLCanvasElement>} */
-    this.backdrops = {
-      normal: createPixelBackdrop('normal'),
-      overdrive: createPixelBackdrop('overdrive'),
-      frost: createPixelBackdrop('frost'),
-    };
+    /** @type {Map<string, HTMLCanvasElement>} */
+    this.backdropCache = new Map();
+  }
+
+  _getBackdrop(biomeId, mood) {
+    const key = `${biomeId}_${mood}`;
+    let bg = this.backdropCache.get(key);
+    if (!bg) {
+      bg = createPixelBackdrop(biomeId, mood);
+      this.backdropCache.set(key, bg);
+    }
+    return bg;
   }
 
   resize() {
@@ -182,10 +207,11 @@ export class ArenaRenderer {
     ctx.scale(this.dpr, this.dpr);
     ctx.imageSmoothingEnabled = false;
 
-    // 1. Pixel-art mountain & forest backdrop (square-pixel cover crop, zero stretching!)
+    // 1. Pixel-art mountain & forest backdrop per Biome (square-pixel cover crop!)
+    const biomeId = engine.getEncounter()?.biomeId || 'forest';
     const mood =
       engine.hero.overdriveMs > 0 ? 'overdrive' : engine.frostSlowMs > 0 ? 'frost' : 'normal';
-    const bg = this.backdrops[mood];
+    const bg = this._getBackdrop(biomeId, mood);
     const scaleBg = Math.max(this.width / bg.width, this.height / bg.height);
     const drawW = Math.ceil(bg.width * scaleBg);
     const drawH = Math.ceil(bg.height * scaleBg);
@@ -265,6 +291,7 @@ export class ArenaRenderer {
   _drawForestFloor(ctx, engine) {
     const layout = this.layout;
     const isFrosted = engine.frostSlowMs > 0;
+    const biomeId = engine.getEncounter()?.biomeId || 'forest';
 
     // Earthen & stone cliff sides beneath the isometric glade
     const pRight = gridToScreen(GRID_SIZE, 0, 0, layout);
@@ -318,6 +345,14 @@ export class ArenaRenderer {
 
         if (isFrosted && gx >= 2) {
           ctx.fillStyle = checker ? '#2d6a7a' : '#255868';
+        } else if (biomeId === 'foundry') {
+          ctx.fillStyle = isStonePath
+            ? (checker ? '#8c5a32' : '#734828')
+            : (checker ? '#475569' : '#3b4758');
+        } else if (biomeId === 'gardens') {
+          ctx.fillStyle = isStonePath
+            ? (checker ? '#9488b8' : '#7a6fa0')
+            : (checker ? '#257d5a' : '#1e694b');
         } else if (isStonePath) {
           ctx.fillStyle = checker ? '#52606d' : '#45515e';
         } else {
@@ -332,7 +367,7 @@ export class ArenaRenderer {
         ctx.stroke();
 
         // Pixel grass tufts & tiny flowers on non-path grass tiles
-        if (!isStonePath && !isFrosted) {
+        if (!isStonePath && !isFrosted && biomeId !== 'foundry') {
           const center = gridToScreen(gx + 0.5, gy + 0.5, 0, layout);
           const seed = gx * 7 + gy * 13;
           ctx.fillStyle = '#4ade80';
@@ -519,7 +554,7 @@ export class ArenaRenderer {
 
     this.sprites.draw(ctx, 'crystal_prism', foot.x, foot.y - floatZ, scale);
 
-    const ratio = prism.remainingMs / 6000;
+    const ratio = prism.remainingMs / (prism.maxMs || 6000);
     ctx.fillStyle = '#0b0e14';
     ctx.fillRect(Math.round(foot.x - 17), Math.round(foot.y + 5), 34, 5);
     ctx.fillStyle = '#38bdf8';

@@ -1,15 +1,20 @@
 /**
- * App entrypoint for Aegis of the Spiral:
- * - Pixel Prologue Lore (underground village & first day entering the Tower)
- * - Branching Floor Forks (Archer Lira's rescue note vs harder ascent + perks)
- * - Mysterious Surface World Codex Pages persisted across runs
- * - 16-bit Pixel-Art Forest/Mountain Arena & Evolving Single-Slot Companion Pictograms
+ * App entrypoint for Aegis of the Spiral (30-Floor Campaign, Animated Tower Map,
+ * Always-Unlocked Paced Lore, Solo Boss 1 on Floor 10, Branching Ally Rescues,
+ * Campfire Passive Upgrades every 10 Floors & Mid-Run Autosave).
  */
 
 import { SoundEngine } from './audio/sfx.js';
-import { BIOME_NAME, FLOOR_ENCOUNTERS } from './data/encounters.js';
+import { FLOOR_ENCOUNTERS } from './data/encounters.js';
 import { COMPANIONS } from './data/heroes.js';
-import { CODEX_ORDER, CODEX_PAGES, FLOOR_FORKS, PROLOGUE_SLIDES } from './data/story.js';
+import {
+  CAMPFIRE_PASSIVES,
+  CODEX_ORDER,
+  CODEX_PAGES,
+  getCampfireChoices,
+  PROLOGUE_SLIDES,
+  STORY_FORKS,
+} from './data/story.js';
 import { SimulationClock } from './engine/clock.js';
 import { BALANCE, CombatEngine } from './engine/combat-engine.js';
 import { getDailySeed } from './engine/rng.js';
@@ -18,6 +23,7 @@ import { ArenaRenderer } from './render/arena-renderer.js';
 import { EffectsManager } from './render/particles.js';
 import { sharedSpriteBank } from './render/pixel-sprites.js';
 import { CodexStore } from './storage/codex-store.js';
+import { TowerMapRenderer } from './ui/tower-map.js';
 import { TutorialManager } from './ui/tutorial.js';
 
 function el(id) {
@@ -74,6 +80,8 @@ const dom = {
   prologueArt: el('prologue-art'),
   imgPrologue: /** @type {HTMLImageElement} */ (el('img-prologue')),
   prologueDots: el('prologue-dots'),
+  mapWrap: el('map-wrap'),
+  mapCanvas: /** @type {HTMLCanvasElement} */ (el('map-canvas')),
   modalEyebrow: el('modal-eyebrow'),
   modalTitle: el('modal-title'),
   modalDesc: el('modal-desc'),
@@ -98,9 +106,12 @@ const codex = new CodexStore();
 const tutorial = new TutorialManager();
 const engine = new CombatEngine({ seed: getDailySeed() });
 const renderer = new ArenaRenderer(dom.arenaCanvas, fx);
+const towerMap = new TowerMapRenderer(dom.mapCanvas);
 
-let modalMode = 'prologue'; // 'prologue' | 'start' | 'fork' | 'pause' | 'victory' | 'defeat' | null
+let modalMode = 'prologue'; // 'prologue' | 'start' | 'campfire' | 'map' | 'pause' | 'victory' | 'defeat' | null
 let prologueSlideIdx = 0;
+let pendingTransition = null;
+let isAnimatingMap = false;
 let tooltipOpen = false;
 let lastFrameTime = 0;
 let floorTutorialTimer = null;
@@ -174,10 +185,17 @@ function openCompanionTooltip(def) {
   tooltipOpen = true;
   dom.tooltipEyebrow.textContent = `${def.name.toUpperCase()} · ${def.role.toUpperCase()}`;
   dom.tooltipTitle.textContent = def.name;
+  const extraPassives = [...engine.ownedPassives]
+    .map((id) => CAMPFIRE_PASSIVES[id])
+    .filter((p) => p && p.heroId === def.id)
+    .map((p) => `<div class="tooltip-row"><b>ПРИВАЛ · ${p.title}:</b> ${p.desc}</div>`)
+    .join('');
+
   dom.tooltipBody.innerHTML = `
     <div class="tooltip-row"><b>1) ${def.basicSkill.name}</b><br/>${def.basicSkill.summary}</div>
     <div class="tooltip-row"><b>2) ${def.evolvedSkill.name}</b><br/>${def.evolvedSkill.summary}</div>
     <div class="tooltip-row"><b>ПАССИВКА · ${def.passive.name}:</b> ${def.passive.summary}</div>
+    ${extraPassives}
   `;
   dom.tooltipOverlay.classList.remove('hidden');
   refreshClockPause();
@@ -186,22 +204,31 @@ function openCompanionTooltip(def) {
 
 function openCodexJournal() {
   tooltipOpen = true;
+  const passivesHtml =
+    engine.ownedPassives.size > 0
+      ? `<div class="codex-entry unlocked"><div class="codex-entry-head">ПАССИВКИ ПРИВАЛА (${engine.ownedPassives.size})</div><div class="codex-entry-body">${[...engine.ownedPassives]
+          .map((id) => `• <b>${CAMPFIRE_PASSIVES[id]?.heroName}:</b> ${CAMPFIRE_PASSIVES[id]?.title}`)
+          .join('<br/>')}</div></div>`
+      : '';
+
   dom.tooltipEyebrow.textContent = `АРХИВ ПОВЕРХНОСТИ · ${codex.getCount()} / ${codex.getTotal()}`;
-  dom.tooltipTitle.textContent = 'СТРАННЫЕ СТРАНИЦЫ';
-  dom.tooltipBody.innerHTML = CODEX_ORDER.map((id) => {
-    const p = CODEX_PAGES[id];
-    const unlocked = codex.hasPage(id);
-    if (unlocked) {
-      return `<div class="codex-entry unlocked">
-        <div class="codex-entry-head">${p.num} · ${p.title}</div>
-        <div class="codex-entry-body">${p.excerpt}</div>
+  dom.tooltipTitle.textContent = 'ДНЕВНИК И ПАССИВКИ';
+  dom.tooltipBody.innerHTML =
+    passivesHtml +
+    CODEX_ORDER.map((id) => {
+      const p = CODEX_PAGES[id];
+      const unlocked = codex.hasPage(id);
+      if (unlocked) {
+        return `<div class="codex-entry unlocked">
+          <div class="codex-entry-head">${p.num} · ${p.title}</div>
+          <div class="codex-entry-body">${p.excerpt}</div>
+        </div>`;
+      }
+      return `<div class="codex-entry locked">
+        <div class="codex-entry-head">${p.num} · ???</div>
+        <div class="codex-entry-body">Найдётся на: ${p.floorHint}</div>
       </div>`;
-    }
-    return `<div class="codex-entry locked">
-      <div class="codex-entry-head">${p.num} · ???</div>
-      <div class="codex-entry-body">Не найдено (${p.floorHint})</div>
-    </div>`;
-  }).join('');
+    }).join('');
   dom.tooltipOverlay.classList.remove('hidden');
   refreshClockPause();
   telegram.haptic('selection');
@@ -298,14 +325,14 @@ function buildPartyDock() {
   }
 }
 
-// ---------- Modals: Prologue, Start, Branching Forks, Pause, Victory, Defeat ----------
+// ---------- Modals: Prologue, Start, Campfire (10/20/30), Animated Tower Map ----------
 function buildStatsMarkup(stats) {
   const totalDef = stats.perfectGuards + stats.normalBlocks + stats.hitsTaken;
   const perfectPct = totalDef > 0 ? Math.round((stats.perfectGuards / totalDef) * 100) : 0;
   const rows = [
     ['ИДЕАЛ. БЛОКОВ', `${stats.perfectGuards} (${perfectPct}%)`],
-    ['СИНЕРГИЙ/UNISON', `${stats.synergies} / ${stats.unisons}`],
     ['ОТРЯД', `${1 + engine.recruitedIds.size} / 4`],
+    ['ПАССИВОК', String(engine.ownedPassives.size)],
     ['ВРЕМЯ БОЯ', formatTime(stats.elapsedMs)],
   ];
   return rows
@@ -344,7 +371,34 @@ function renderPrologueSlide() {
   dom.btnSecondary.textContent = 'ПРОПУСТИТЬ';
 }
 
-function renderForkChoices(fork) {
+function renderCampfireChoices(floor, nextTransition) {
+  const choices = getCampfireChoices(floor, engine.recruitedIds, engine.ownedPassives);
+  dom.forkChoices.innerHTML = '';
+
+  for (const p of choices) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = `fork-card tone-${p.tone}`;
+    card.innerHTML = `
+      <span class="fork-icon-box"><img class="px-img" src="${sharedSpriteBank.toDataUrl(p.iconKey, 2)}" width="32" height="32" alt="" /></span>
+      <span class="fork-copy">
+        <span class="fork-tag">[ПАССИВКА · ${p.heroName.toUpperCase()}]</span>
+        <span class="fork-title">${p.title}</span>
+        <span class="fork-desc">${p.desc}</span>
+      </span>
+    `;
+    card.addEventListener('click', () => {
+      sfx.unlock();
+      sfx.playHeal();
+      engine.applyCampfirePassive(p.id);
+      codex.saveActiveRun(engine.exportRunState(nextTransition.nextFloorIndex));
+      showModal('map', nextTransition);
+    });
+    dom.forkChoices.append(card);
+  }
+}
+
+function renderForkChoicesOnMap(fork, transition) {
   dom.forkChoices.innerHTML = '';
   for (const choice of fork.choices) {
     const card = document.createElement('button');
@@ -360,67 +414,118 @@ function renderForkChoices(fork) {
       </span>
     `;
     card.addEventListener('click', () => {
+      if (isAnimatingMap) return;
+      isAnimatingMap = true;
       sfx.unlock();
       sfx.playUiClick();
-      closeModalAndResume();
-      engine.applyForkChoice(choice);
+      // Animate pixel Shieldbearer walking along the chosen LEFT or RIGHT branch!
+      towerMap.show({
+        fromFloor: transition.floor,
+        toFloor: transition.nextFloor,
+        branchHistory: engine.branchHistory,
+        animateBranch: choice.branch,
+        onAnimationComplete: () => {
+          isAnimatingMap = false;
+          closeModalAndResume();
+          engine.applyForkChoice(transition.nextFloorIndex, choice);
+          codex.saveActiveRun(engine.exportRunState(transition.nextFloorIndex));
+          engine.startCombat();
+        },
+      });
     });
     dom.forkChoices.append(card);
   }
 }
 
 function showModal(mode, opts = {}) {
+  towerMap.stop();
+  isAnimatingMap = false;
   modalMode = mode;
   dom.overlay.classList.remove('hidden');
 
-  dom.prologueArt.classList.toggle('hidden', mode !== 'prologue');
-  dom.forkChoices.classList.toggle('hidden', mode !== 'fork');
+  dom.prologueArt.classList.toggle('hidden', mode !== 'prologue' && mode !== 'campfire');
+  dom.mapWrap.classList.toggle('hidden', mode !== 'map');
+  dom.forkChoices.classList.toggle('hidden', mode !== 'campfire' && !(mode === 'map' && opts.forkId));
   dom.foundPageCard.classList.add('hidden');
   dom.modalLegend.classList.toggle('hidden', mode !== 'start' && mode !== 'pause');
   dom.tutorialToggleWrap.classList.toggle('hidden', mode !== 'start');
-  dom.modalStats.classList.toggle('hidden', mode === 'start' || mode === 'prologue' || mode === 'fork');
-  dom.modalActions.classList.toggle('hidden', mode === 'fork');
-  dom.btnSecondary.classList.toggle('hidden', mode === 'victory');
+  dom.modalStats.classList.toggle('hidden', !['pause', 'victory', 'defeat'].includes(mode));
+  dom.modalActions.classList.toggle('hidden', mode === 'campfire' || (mode === 'map' && Boolean(opts.forkId)));
+  dom.btnSecondary.classList.toggle('hidden', mode === 'victory' || mode === 'map');
 
   if (mode === 'prologue') {
     prologueSlideIdx = 0;
+    dom.prologueDots.classList.remove('hidden');
     renderPrologueSlide();
     telegram.setBackButton(null);
   } else if (mode === 'start') {
+    const saved = codex.loadActiveRun();
     dom.chkTutorial.checked = tutorial.enabled;
-    dom.modalEyebrow.textContent = `AEGIS v0.4 · ${getDailySeed()}`;
+    dom.modalEyebrow.textContent = `AEGIS v0.5 · 30 ЭТАЖЕЙ`;
     dom.modalTitle.textContent = 'ЩИТ ПРОРЫВА';
-    dom.modalDesc.innerHTML =
-      'Сегодня твой первый поход в Башню. Выбирай развилки, решай кого спасать и собирай странные страницы о погибшей Поверхности.';
-    dom.btnPrimary.textContent = 'ВОЙТИ В БАШНЮ';
-    dom.btnSecondary.textContent = 'ЧИТАТЬ ПРОЛОГ';
+    dom.modalDesc.innerHTML = saved && saved.floorIndex > 0
+      ? `Сохранён поход на <b>Этаж ${saved.floorIndex + 1} / ${FLOOR_ENCOUNTERS.length}</b> (отряд: ${1 + (saved.recruitedIds?.length || 0)}). Можешь продолжить или начать заново.`
+      : '30 этажей, 3 биома, первый босс на 10-м этаже в одиночку, привалы каждые 10 этажей и развилки на карте Башни.';
+    dom.btnPrimary.textContent =
+      saved && saved.floorIndex > 0 ? `ПРОДОЛЖИТЬ (ЭТАЖ ${saved.floorIndex + 1})` : 'ВОЙТИ В БАШНЮ';
+    dom.btnSecondary.textContent = saved && saved.floorIndex > 0 ? 'НОВЫЙ ЗАБЕГ С 1 ЭТАЖА' : 'ЧИТАТЬ ПРОЛОГ';
     telegram.setBackButton(null);
-  } else if (mode === 'fork') {
-    const fork = FLOOR_FORKS[opts.floor];
-    dom.modalEyebrow.textContent = fork.eyebrow;
-    dom.modalTitle.textContent = fork.title;
-    dom.modalDesc.innerHTML = fork.story;
-    // Show page discovered on clearing this floor OR fork's built-in page
-    showFoundPageInModal(opts.foundPageId || fork.foundPageId);
-    renderForkChoices(fork);
+  } else if (mode === 'campfire') {
+    pendingTransition = opts;
+    dom.imgPrologue.src = sharedSpriteBank.toDataUrl('icon_campfire', 4);
+    dom.prologueDots.classList.add('hidden');
+    dom.modalEyebrow.textContent = `ПРИВАЛ · ЭТАЖ ${opts.floor}`;
+    dom.modalTitle.textContent = 'КОСТЁР НА ЯРУСЕ';
+    dom.modalDesc.innerHTML =
+      `Босс повержен! Отряд отдыхает (<b>+${BALANCE.campfireHealAmount} HP</b>). Выбери новый <b>пассивный навык</b> для героя:`;
+    showFoundPageInModal(opts.lorePageId);
+    renderCampfireChoices(opts.floor, opts);
+    telegram.setBackButton(null);
+  } else if (mode === 'map') {
+    pendingTransition = opts;
+    const fork = opts.forkId ? STORY_FORKS[opts.forkId] : null;
+    const nextEnc = FLOOR_ENCOUNTERS[opts.nextFloorIndex];
+
+    // Lore & Archer's Distress Note ALWAYS unlock & display — NEVER gated behind choices!
+    const pageToDisplay = fork?.alwaysUnlockPageId || opts.lorePageId || null;
+    showFoundPageInModal(pageToDisplay);
+
+    if (fork) {
+      dom.modalEyebrow.textContent = fork.eyebrow;
+      dom.modalTitle.textContent = fork.title;
+      dom.modalDesc.innerHTML = fork.story;
+      renderForkChoicesOnMap(fork, opts);
+    } else {
+      dom.modalEyebrow.textContent = `КАРТА БАШНИ · ${nextEnc.biomeName.toUpperCase()}`;
+      dom.modalTitle.textContent = `ЭТАЖ ${opts.floor} → ЭТАЖ ${opts.nextFloor}`;
+      dom.modalDesc.innerHTML = `Впереди: <b>${nextEnc.title}</b>${nextEnc.isBoss ? ' (<b>СТРАЖ ПОТОЛКА!</b>)' : ''}. Восстановлено <b>+${BALANCE.floorHealAmount} HP</b>.`;
+      dom.btnPrimary.textContent = `ПОДНЯТЬСЯ НА ЭТАЖ ${opts.nextFloor}`;
+    }
+
+    towerMap.show({
+      fromFloor: opts.floor,
+      toFloor: opts.nextFloor,
+      branchHistory: engine.branchHistory,
+      highlightFork: Boolean(fork),
+      animateBranch: null,
+    });
     telegram.setBackButton(null);
   } else if (mode === 'pause') {
     dom.modalEyebrow.textContent = `ПАУЗА · ЭТАЖ ${engine.getEncounter().floor}/${FLOOR_ENCOUNTERS.length}`;
     dom.modalTitle.textContent = 'ПЕРЕДЫШКА';
     dom.modalDesc.innerHTML =
-      'Удерживай любую пиктограмму напарника для описания навыков, или открой Дневник сверху, чтобы перечитать найденные страницы.';
+      'Прогресс сохраняется после каждого этажа. Открой Дневник сверху, чтобы увидеть найденные страницы и пассивки Привала.';
     dom.modalStats.innerHTML = buildStatsMarkup(engine.stats);
     dom.btnPrimary.textContent = 'ПРОДОЛЖИТЬ';
-    dom.btnSecondary.textContent = 'ЗАНОВО С 1 ЭТАЖА';
+    dom.btnSecondary.textContent = 'НОВЫЙ ЗАБЕГ С 1 ЭТАЖА';
     telegram.setBackButton(() => closeModalAndResume());
   } else if (mode === 'victory') {
-    dom.modalEyebrow.textContent = 'ПЕРВЫЙ КУПОЛ БАШНИ ПРОБИТ';
+    codex.clearActiveRun();
+    dom.modalEyebrow.textContent = '30 ЭТАЖЕЙ БАШНИ ПРОЙДЕНЫ!';
     dom.modalTitle.textContent = 'ПОТОЛОК ПРОРВАН!';
     dom.modalDesc.innerHTML =
-      engine.recruitedIds.size === 0
-        ? 'Невероятно! Ты одолел <b>Бурового Стража-01 в одиночку</b> на сложном маршруте!'
-        : `<b>Буровой Страж-01</b> повержен! Собрано страниц о Поверхности: <b>${codex.getCount() + (codex.hasPage(opts.foundPageId) ? 0 : 1)}/${codex.getTotal()}</b>.`;
-    showFoundPageInModal(opts.foundPageId || 'page_5');
+      '<b>Архонт Потолка</b> повержен! Створки верхнего купола открываются — впереди настоящее Небо.';
+    showFoundPageInModal(opts.lorePageId || 'page_6');
     dom.modalStats.innerHTML = buildStatsMarkup(opts.stats || engine.stats);
     dom.btnPrimary.textContent = 'НОВЫЙ ЗАБЕГ';
     telegram.setBackButton(null);
@@ -428,10 +533,10 @@ function showModal(mode, opts = {}) {
     dom.modalEyebrow.textContent = `ПОРАЖЕНИЕ · ЭТАЖ ${opts.floor || engine.getEncounter().floor}`;
     dom.modalTitle.textContent = 'ЩИТ ПРОБИТ';
     dom.modalDesc.innerHTML =
-      'Не пропускай удары, чтобы быстрее заряжать 2-й навык напарников (Мину, Теневой шаг и Заморозку)!';
+      'Не пропускай удары, чтобы быстрее заряжать 2-й навык напарников и пассивки Привала!';
     dom.modalStats.innerHTML = buildStatsMarkup(opts.stats || engine.stats);
     dom.btnPrimary.textContent = 'ПОВТОРИТЬ ЭТАЖ';
-    dom.btnSecondary.textContent = 'СНАЧАЛА С 1 ЭТАЖА';
+    dom.btnSecondary.textContent = 'НОВЫЙ ЗАБЕГ С 1 ЭТАЖА';
     telegram.setBackButton(null);
   }
 
@@ -439,6 +544,7 @@ function showModal(mode, opts = {}) {
 }
 
 function closeModalAndResume() {
+  towerMap.stop();
   modalMode = null;
   dom.overlay.classList.add('hidden');
   refreshClockPause();
@@ -454,8 +560,8 @@ engine.onEvent((ev) => {
   switch (ev.type) {
     case 'FLOOR_LOADED':
       dom.biomeLabel.textContent = ev.hardRoute
-        ? `${BIOME_NAME.toUpperCase()} · СЛОЖНЫЙ`
-        : BIOME_NAME.toUpperCase();
+        ? `${ev.biomeName.toUpperCase()} · СЛОЖНЫЙ`
+        : ev.biomeName.toUpperCase();
       dom.floorLabel.textContent = `ЭТАЖ ${ev.floor} / ${ev.totalFloors}`;
       setHint(ev.hint);
       fx.clear();
@@ -466,9 +572,9 @@ engine.onEvent((ev) => {
       break;
 
     case 'COMBAT_START':
-      if (ev.floor === 2 && engine.companions.lira?.unlocked && tutorial.canTrigger('lira_basic')) {
+      if (ev.floor === 12 && engine.companions.lira?.unlocked && tutorial.canTrigger('lira_basic')) {
         floorTutorialTimer = window.setTimeout(() => showTutorialStep('lira_basic'), 450);
-      } else if (ev.floor === 4 && engine.companions.elias?.unlocked && tutorial.canTrigger('elias_prism')) {
+      } else if (ev.floor === 23 && engine.companions.elias?.unlocked && tutorial.canTrigger('elias_prism')) {
         floorTutorialTimer = window.setTimeout(() => showTutorialStep('elias_prism'), 450);
       }
       break;
@@ -482,6 +588,12 @@ engine.onEvent((ev) => {
       if (ev.heroId === 'ren' && tutorial.canTrigger('ren_evolved')) {
         showTutorialStep('ren_evolved');
       }
+      break;
+
+    case 'PARTY_HEALED':
+      sfx.playHeal();
+      fx.spawnBurst(ev.gx, ev.gy, 26, '#4ade80', 12, 120);
+      fx.spawnText(ev.gx, ev.gy, 82, `+${ev.amount} HP`, '#4ade80', 1.02);
       break;
 
     case 'TELEGRAPH_FLASH':
@@ -690,7 +802,7 @@ engine.onEvent((ev) => {
     case 'BOSS_PHASE_2':
       fx.triggerShake(10);
       fx.triggerScreenFlash('#ef4444', 0.22);
-      setHint('<b>ФАЗА 2!</b> Страж бьёт серией <b>×3</b> — лови ритм!');
+      setHint('<b>ФАЗА 2!</b> Босс ускоряется до серии <b>×3</b>!');
       telegram.haptic('warning');
       break;
 
@@ -708,7 +820,14 @@ engine.onEvent((ev) => {
       sfx.playVictory();
       telegram.haptic('success');
       dismissTutorialBanner();
-      window.setTimeout(() => showModal('fork', ev), 420);
+      codex.saveActiveRun(engine.exportRunState(ev.nextFloorIndex));
+      window.setTimeout(() => {
+        if (ev.isCampfireAfter) {
+          showModal('campfire', ev);
+        } else {
+          showModal('map', ev);
+        }
+      }, 420);
       break;
 
     case 'VICTORY':
@@ -838,7 +957,11 @@ function syncHud() {
   dom.btnOverdrive.classList.toggle('active', isOverdrive);
   dom.overdriveSub.textContent = isOverdrive
     ? `АКТ: ${(hero.overdriveMs / 1000).toFixed(1)}с`
-    : '100% · БУР';
+    : engine.hasPassive('shield_overdrive_heal')
+      ? '100% · ХИЛ'
+      : engine.hasPassive('shield_overdrive_dmg')
+        ? '100% · ×2.5'
+        : '100% · БУР';
 
   const maxCd = engine.getCurrentBlockMaxCdMs();
   const cdRatio = maxCd > 0 ? hero.blockCdMs / maxCd : 0;
@@ -956,11 +1079,34 @@ function bindEvents() {
       }
     } else if (modalMode === 'start') {
       tutorial.setEnabled(dom.chkTutorial.checked);
+      const saved = codex.loadActiveRun();
       closeModalAndResume();
-      engine.startCombat();
+      if (saved && saved.floorIndex > 0) {
+        engine.importRunState(saved);
+        engine.startCombat();
+      } else {
+        engine.startCombat();
+      }
+    } else if (modalMode === 'map' && pendingTransition && !isAnimatingMap) {
+      isAnimatingMap = true;
+      const tr = pendingTransition;
+      towerMap.show({
+        fromFloor: tr.floor,
+        toFloor: tr.nextFloor,
+        branchHistory: engine.branchHistory,
+        animateBranch: 'center',
+        onAnimationComplete: () => {
+          isAnimatingMap = false;
+          closeModalAndResume();
+          engine.loadFloor(tr.nextFloorIndex, { fullReset: false });
+          codex.saveActiveRun(engine.exportRunState(tr.nextFloorIndex));
+          engine.startCombat();
+        },
+      });
     } else if (modalMode === 'pause') {
       closeModalAndResume();
     } else if (modalMode === 'victory') {
+      codex.clearActiveRun();
       closeModalAndResume();
       engine.restartRun();
     } else if (modalMode === 'defeat') {
@@ -979,8 +1125,16 @@ function bindEvents() {
       codex.markPrologueSeen();
       showModal('start');
     } else if (modalMode === 'start') {
-      showModal('prologue');
+      const saved = codex.loadActiveRun();
+      if (saved && saved.floorIndex > 0) {
+        codex.clearActiveRun();
+        closeModalAndResume();
+        engine.restartRun();
+      } else {
+        showModal('prologue');
+      }
     } else {
+      codex.clearActiveRun();
       dismissTutorialBanner();
       closeModalAndResume();
       engine.restartRun();
@@ -996,8 +1150,11 @@ function bindEvents() {
     }
     if (e.code === 'Space') {
       e.preventDefault();
-      if (modalMode && modalMode !== 'fork') dom.btnPrimary.click();
-      else if (!modalMode) handleBlockTrigger();
+      if (modalMode && modalMode !== 'campfire' && !(modalMode === 'map' && pendingTransition?.forkId)) {
+        dom.btnPrimary.click();
+      } else if (!modalMode) {
+        handleBlockTrigger();
+      }
     } else if (e.code === 'KeyQ') {
       handleImpulseTrigger();
     } else if (e.code === 'KeyE') {
@@ -1068,6 +1225,9 @@ async function bootstrap() {
   buildPartyDock();
   renderer.resize();
   bindEvents();
+  const enc = engine.getEncounter();
+  dom.biomeLabel.textContent = enc.biomeName.toUpperCase();
+  dom.floorLabel.textContent = `ЭТАЖ ${enc.floor} / ${FLOOR_ENCOUNTERS.length}`;
   showModal(codex.prologueSeen ? 'start' : 'prologue');
   syncHud();
   registerServiceWorker();
