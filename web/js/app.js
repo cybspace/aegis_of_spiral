@@ -21,7 +21,7 @@ import { getDailySeed } from './engine/rng.js';
 import { telegram } from './platform/telegram.js';
 import { ArenaRenderer } from './render/arena-renderer.js';
 import { EffectsManager } from './render/particles.js';
-import { sharedSpriteBank } from './render/pixel-sprites.js';
+import { getSumiIconUrl } from './render/sumi-icons.js';
 import { CodexStore } from './storage/codex-store.js';
 import { TowerMapRenderer } from './ui/tower-map.js';
 import { TutorialManager } from './ui/tutorial.js';
@@ -119,18 +119,18 @@ let floorTutorialTimer = null;
 /** @type {Record<string, any>} */
 const partyDom = {};
 
-function initStaticPixelIcons() {
-  dom.imgCodex.src = sharedSpriteBank.toDataUrl('icon_book', 2);
-  dom.imgPause.src = sharedSpriteBank.toDataUrl('icon_pause', 2);
-  dom.imgImpulse.src = sharedSpriteBank.toDataUrl('icon_impulse', 2);
-  dom.imgOverdrive.src = sharedSpriteBank.toDataUrl('icon_overdrive', 2);
-  dom.imgShield.src = sharedSpriteBank.toDataUrl('icon_shield', 3);
+function initStaticSumiIcons() {
+  dom.imgCodex.src = getSumiIconUrl('icon_book');
+  dom.imgPause.src = getSumiIconUrl('icon_pause');
+  dom.imgImpulse.src = getSumiIconUrl('icon_impulse');
+  dom.imgOverdrive.src = getSumiIconUrl('icon_overdrive');
+  dom.imgShield.src = getSumiIconUrl('icon_shield');
   updateSoundIcon();
   updateCodexBadge();
 }
 
 function updateSoundIcon() {
-  dom.imgSound.src = sharedSpriteBank.toDataUrl(sfx.muted ? 'icon_sound_off' : 'icon_sound_on', 2);
+  dom.imgSound.src = getSumiIconUrl(sfx.muted ? 'icon_sound_off' : 'icon_sound_on');
 }
 
 function updateCodexBadge() {
@@ -266,7 +266,7 @@ function buildPartyDock() {
     const iconImg = document.createElement('img');
     iconImg.className = 'px-img comp-slot-icon';
     iconImg.alt = '';
-    iconImg.src = sharedSpriteBank.toDataUrl(def.basicSkill.iconKey, 3);
+    iconImg.src = getSumiIconUrl(def.basicSkill.iconKey);
 
     const cdCurtain = document.createElement('span');
     cdCurtain.className = 'comp-cd-curtain';
@@ -359,7 +359,7 @@ function showFoundPageInModal(pageId) {
 
 function renderPrologueSlide() {
   const slide = PROLOGUE_SLIDES[prologueSlideIdx];
-  dom.imgPrologue.src = sharedSpriteBank.toDataUrl(slide.iconKey, 4);
+  dom.imgPrologue.src = getSumiIconUrl(slide.iconKey);
   dom.prologueDots.innerHTML = PROLOGUE_SLIDES.map(
     (_, idx) => `<span class="prologue-dot${idx === prologueSlideIdx ? ' active' : ''}"></span>`,
   ).join('');
@@ -380,7 +380,7 @@ function renderCampfireChoices(floor, nextTransition) {
     card.type = 'button';
     card.className = `fork-card tone-${p.tone}`;
     card.innerHTML = `
-      <span class="fork-icon-box"><img class="px-img" src="${sharedSpriteBank.toDataUrl(p.iconKey, 2)}" width="32" height="32" alt="" /></span>
+      <span class="fork-icon-box"><img class="px-img" src="${getSumiIconUrl(p.iconKey)}" width="30" height="30" alt="" /></span>
       <span class="fork-copy">
         <span class="fork-tag">[ПАССИВКА · ${p.heroName.toUpperCase()}]</span>
         <span class="fork-title">${p.title}</span>
@@ -405,7 +405,7 @@ function renderForkChoicesOnMap(fork, transition) {
     card.type = 'button';
     card.className = `fork-card tone-${choice.tagTone}`;
     card.innerHTML = `
-      <span class="fork-icon-box"><img class="px-img" src="${sharedSpriteBank.toDataUrl(choice.iconKey, 2)}" width="32" height="32" alt="" /></span>
+      <span class="fork-icon-box"><img class="px-img" src="${getSumiIconUrl(choice.iconKey)}" width="30" height="30" alt="" /></span>
       <span class="fork-copy">
         <span class="fork-tag">[${choice.tag}]</span>
         <span class="fork-title">${choice.title}</span>
@@ -468,15 +468,15 @@ function showModal(mode, opts = {}) {
     telegram.setBackButton(null);
   } else if (mode === 'recruit') {
     const def = COMPANION_BY_ID[opts.heroId];
-    dom.imgPrologue.src = sharedSpriteBank.toDataUrl(def.spriteIdle, 3);
+    dom.imgPrologue.src = getSumiIconUrl(def.spriteIdle);
     dom.prologueDots.classList.add('hidden');
     dom.modalEyebrow.textContent = `НОВЫЙ ГЕРОЙ В ОТРЯДЕ · КЛАВИША ${def.keyHint}`;
     dom.modalTitle.textContent = `${def.name.toUpperCase()} — ${def.role.toUpperCase()}`;
     dom.modalDesc.innerHTML =
-      'Накопи <b>100% заряда</b> (Идеальными блоками и базовым навыком), чтобы пиктограмма сменилась на <b>Навык II</b>!';
+      'Накопи <b>100% заряда</b> (Идеальными блоками и базовым навыком), чтобы печать сменилась на <b>Навык II</b>!';
 
-    const ico1 = sharedSpriteBank.toDataUrl(def.basicSkill.iconKey, 2);
-    const ico2 = sharedSpriteBank.toDataUrl(def.evolvedSkill.iconKey, 2);
+    const ico1 = getSumiIconUrl(def.basicSkill.iconKey);
+    const ico2 = getSumiIconUrl(def.evolvedSkill.iconKey);
     dom.forkChoices.innerHTML = `
       <div class="recruit-skill-row">
         <span class="recruit-ico-box"><img class="px-img" src="${ico1}" width="26" height="26" alt="" /></span>
@@ -505,7 +505,7 @@ function showModal(mode, opts = {}) {
   } else if (mode === 'start') {
     const saved = codex.loadActiveRun();
     dom.chkTutorial.checked = tutorial.enabled;
-    dom.modalEyebrow.textContent = `AEGIS v0.6 · 30 ЭТАЖЕЙ`;
+    dom.modalEyebrow.textContent = `AEGIS v0.7 · 30 ЭТАЖЕЙ`;
     dom.modalTitle.textContent = 'ЩИТ ПРОРЫВА';
     dom.modalDesc.innerHTML = saved && saved.floorIndex > 0
       ? `Сохранён поход на <b>Этаж ${saved.floorIndex + 1} / ${FLOOR_ENCOUNTERS.length}</b> (отряд: ${1 + (saved.recruitedIds?.length || 0)}). Можешь продолжить или начать заново.`
@@ -516,7 +516,7 @@ function showModal(mode, opts = {}) {
     telegram.setBackButton(null);
   } else if (mode === 'campfire') {
     pendingTransition = opts;
-    dom.imgPrologue.src = sharedSpriteBank.toDataUrl('icon_campfire', 4);
+    dom.imgPrologue.src = getSumiIconUrl('icon_campfire');
     dom.prologueDots.classList.add('hidden');
     dom.modalEyebrow.textContent = `ПРИВАЛ · ЭТАЖ ${opts.floor}`;
     dom.modalTitle.textContent = 'КОСТЁР НА ЯРУСЕ';
@@ -665,6 +665,13 @@ engine.onEvent((ev) => {
         ev.isPurpleReflect ? '#c084fc' : ev.isOverdrive ? '#facc15' : '#38bdf8',
         ev.isOverdrive ? 150 : 120,
       );
+      fx.spawnClashStar(
+        ev.gx,
+        ev.gy,
+        62,
+        ev.isPurpleReflect ? '#f0abfc' : '#fde047',
+        ev.isRedParry || ev.isOverdrive ? 68 : 54,
+      );
       fx.spawnBurst(ev.gx, ev.gy, 28, ev.isPurpleReflect ? '#e879f9' : '#fef08a', 16, 180);
       fx.spawnText(
         ev.gx,
@@ -719,6 +726,7 @@ engine.onEvent((ev) => {
       fx.triggerShake(10);
       fx.triggerScreenFlash('#facc15', 0.26);
       fx.spawnShockwave(ev.gx, ev.gy, '#facc15', 140, 360);
+      fx.spawnClashStar(ev.gx, ev.gy, 68, '#fde047', 66);
       fx.spawnBurst(ev.gx, ev.gy, 28, '#fef08a', 22, 195);
       fx.spawnText(ev.gx, ev.gy, 80, `UNISON! -${ev.damage}`, '#fef08a', 1.15);
       sfx.playUnison();
@@ -956,7 +964,7 @@ function syncHud() {
     const isUrgentInterrupt = def.id === 'ren' && isEvolved && ready && redIncoming;
 
     if (ref.lastIconKey !== skill.iconKey) {
-      ref.iconImg.src = sharedSpriteBank.toDataUrl(skill.iconKey, 3);
+      ref.iconImg.src = getSumiIconUrl(skill.iconKey);
       ref.lastIconKey = skill.iconKey;
     }
 
@@ -1249,7 +1257,7 @@ function frameLoop(now) {
 }
 
 function registerServiceWorker() {
-  if ('serviceWorker' in navigator) {
+  if (navigator.serviceWorker) {
     let reloading = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloading) return;
@@ -1268,7 +1276,7 @@ function registerServiceWorker() {
 
 async function bootstrap() {
   await telegram.init();
-  initStaticPixelIcons();
+  initStaticSumiIcons();
   buildPartyDock();
   renderer.resize();
   bindEvents();

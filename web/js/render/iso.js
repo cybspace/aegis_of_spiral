@@ -1,42 +1,32 @@
 /**
- * Isometric 2:1 projection utilities for the highland forest clearing arena.
- * Leaves room at the top for pixel-art mountains and forest skyline.
+ * Side-View 2.5D Scroll Stage projection (maps logical grid coords gx/gy
+ * onto cinematic Sumi-e scroll positions for heroes, prism & enemies).
  */
 
 export const GRID_SIZE = 5;
 
 /**
- * Compute responsive isometric layout for a given canvas CSS size.
+ * Compute responsive 2.5D Sumi-e stage layout for the canvas CSS size.
  * @param {number} width
  * @param {number} height
  */
 export function computeIsoLayout(width, height) {
-  const tileW = Math.min(width / 5.2, height / 3.35, 84);
-  const tileH = tileW * 0.5;
-  const originX = width * 0.5;
-  // Push plateau slightly lower so pixel sky, mountains & pine ridge frame the battle cleanly
-  const originY = height * 0.58 - (GRID_SIZE * tileH) * 0.5;
-  return { tileW, tileH, originX, originY };
-}
-
-export function gridToScreen(gx, gy, z, layout) {
   return {
-    x: layout.originX + (gx - gy) * (layout.tileW * 0.5),
-    y: layout.originY + (gx + gy) * (layout.tileH * 0.5) - z,
+    width,
+    height,
+    groundY: Math.round(height * 0.84),
+    depthSpan: Math.min(34, height * 0.09),
   };
 }
 
-export function traceIsoDiamond(ctx, gx, gy, size, layout) {
-  const half = size * 0.5;
-  const top = gridToScreen(gx - half, gy - half, 0, layout);
-  const right = gridToScreen(gx + half, gy - half, 0, layout);
-  const bottom = gridToScreen(gx + half, gy + half, 0, layout);
-  const left = gridToScreen(gx - half, gy + half, 0, layout);
-
-  ctx.beginPath();
-  ctx.moveTo(Math.round(top.x), Math.round(top.y));
-  ctx.lineTo(Math.round(right.x), Math.round(right.y));
-  ctx.lineTo(Math.round(bottom.x), Math.round(bottom.y));
-  ctx.lineTo(Math.round(left.x), Math.round(left.y));
-  ctx.closePath();
+/**
+ * Project logical arena coordinates (gx: 0.4..4.2, gy: 1.2..3.5, z) to 2D scroll coords.
+ */
+export function gridToScreen(gx, gy, z, layout) {
+  const normX = Math.max(0, Math.min(1, (gx - 0.2) / 4.25));
+  const normY = Math.max(0, Math.min(1, (gy - 1.1) / 2.5));
+  return {
+    x: Math.round(layout.width * (0.08 + normX * 0.83)),
+    y: Math.round(layout.groundY - layout.depthSpan * (1 - normY) - z),
+  };
 }

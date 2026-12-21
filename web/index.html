@@ -6,7 +6,7 @@
     name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
   />
-  <meta name="theme-color" content="#0d1614" />
+  <meta name="theme-color" content="#14110f" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Aegis of the Spiral — Щит Прорыва</title>
@@ -17,7 +17,7 @@
 </head>
 <body>
   <div id="app" class="app-shell">
-    <!-- Pixel Top Bar -->
+    <!-- Sumi-e Lacquer Top Bar -->
     <header class="top-bar">
       <div class="floor-badge">
         <span class="biome-tag" id="biome-label">ИЗУМРУДНЫЙ ПЕРЕВАЛ</span>
@@ -29,19 +29,19 @@
           <span id="codex-count" class="codex-badge">0/7</span>
         </button>
         <button id="btn-sound" class="px-icon-btn" type="button" aria-label="Звук" title="Звук">
-          <img id="img-sound" class="px-img" alt="" width="24" height="24" />
+          <img id="img-sound" class="px-img" alt="" width="22" height="22" />
         </button>
         <button id="btn-pause" class="px-icon-btn" type="button" aria-label="Пауза" title="Пауза">
-          <img id="img-pause" class="px-img" alt="" width="24" height="24" />
+          <img id="img-pause" class="px-img" alt="" width="22" height="22" />
         </button>
       </div>
     </header>
 
-    <!-- Pixel Segmented Status Bars -->
+    <!-- Vermilion HP & Gold Leaf Spiral Gauges -->
     <section class="status-strip" aria-label="Показатели отряда">
       <div class="meter-block">
         <div class="meter-head">
-          <span class="meter-name">HP</span>
+          <span class="meter-name">ЖИЗНЬ</span>
           <span class="meter-value" id="hp-text">110/110</span>
         </div>
         <div class="px-track hp-track">
@@ -64,7 +64,7 @@
       </div>
     </section>
 
-    <!-- 16-bit Pixel-Art Forest & Mountain Isometric Arena -->
+    <!-- Sumi-e Ink, Rice Paper & Gold Leaf Scroll Arena -->
     <main class="arena-wrap" id="arena-wrap">
       <canvas id="arena-canvas"></canvas>
       <div id="overdrive-banner" class="overdrive-banner hidden">ОВЕРДРАЙВ БУРА!</div>
@@ -74,7 +74,7 @@
       </div>
     </main>
 
-    <!-- Pixel Target & Debuff Intel Strip -->
+    <!-- Target & Debuff Intel Strip -->
     <section class="intel-strip" id="intel-strip">
       <div class="target-info">
         <span class="target-label">ЦЕЛЬ</span>
@@ -89,14 +89,14 @@
       </div>
     </section>
 
-    <!-- Single-Row Companion Pictogram Dock (3 icon-only evolving buttons) -->
+    <!-- Single-Row Companion Hanko Seal Dock (3 icon-only evolving seals) -->
     <section class="party-dock" id="party-dock" aria-label="Навыки напарников"></section>
 
-    <!-- Bottom Pixel Shieldbearer Controls Deck -->
+    <!-- Bottom Shieldbearer Lacquer & Vermilion Seal Deck -->
     <footer class="controls-deck">
       <div class="left-skills">
         <button id="btn-impulse" class="px-skill-btn impulse-btn" type="button" disabled aria-label="Импульс бура (50% Спирали)">
-          <img id="img-impulse" class="px-img skill-ico" alt="" width="32" height="32" />
+          <img id="img-impulse" class="px-img skill-ico" alt="" width="28" height="28" />
           <span class="skill-copy">
             <span class="skill-title">ИМПУЛЬС</span>
             <span class="skill-sub" id="impulse-sub">50% · СБИТЬ</span>
@@ -105,7 +105,7 @@
         </button>
 
         <button id="btn-overdrive" class="px-skill-btn overdrive-btn" type="button" disabled aria-label="Овердрайв (100% Спирали)">
-          <img id="img-overdrive" class="px-img skill-ico" alt="" width="32" height="32" />
+          <img id="img-overdrive" class="px-img skill-ico" alt="" width="28" height="28" />
           <span class="skill-copy">
             <span class="skill-title">ОВЕРДРАЙВ</span>
             <span class="skill-sub" id="overdrive-sub">100% · БУР</span>
@@ -117,14 +117,14 @@
       <button id="btn-block" class="px-block-btn" type="button" aria-label="Блок">
         <span class="block-cd-mask" id="block-cd-mask" aria-hidden="true"></span>
         <span class="block-inner">
-          <img id="img-shield" class="px-img shield-ico" alt="" width="42" height="42" />
+          <img id="img-shield" class="px-img shield-ico" alt="" width="36" height="36" />
           <span class="block-label" id="block-label">БЛОК</span>
-          <span class="block-meta" id="block-meta">SPACE</span>
+          <span class="block-meta" id="block-meta">0.2с · ИДЕАЛ</span>
         </span>
       </button>
     </footer>
 
-    <!-- Pixel Interactive Tutorial Banner -->
+    <!-- Interactive Tutorial Banner -->
     <div id="tutorial-banner" class="tutorial-banner hidden" role="dialog" aria-live="assertive">
       <div class="tutorial-head">
         <span class="tutorial-title" id="tutorial-title">ОБУЧЕНИЕ</span>
@@ -133,7 +133,7 @@
       <p class="tutorial-body" id="tutorial-body"></p>
     </div>
 
-    <!-- Pixel Tactical Pause Tooltip / Codex Journal Overlay -->
+    <!-- Tactical Pause Tooltip / Codex Journal Overlay -->
     <div id="tooltip-overlay" class="tooltip-overlay hidden">
       <div class="px-modal-card tooltip-card">
         <div class="modal-eyebrow" id="tooltip-eyebrow">НАВЫК · ПАУЗА</div>
@@ -143,7 +143,7 @@
       </div>
     </div>
 
-    <!-- Pixel Main Overlay Modal (Prologue / Start / Tower Map / Campfire / Pause / Victory / Defeat) -->
+    <!-- Main Scroll Overlay Modal (Prologue / Start / Tower Map / Campfire / Recruit / Pause / Victory / Defeat) -->
     <div id="overlay" class="overlay">
       <div class="px-modal-card" id="modal-card">
         <div class="prologue-art hidden" id="prologue-art">
@@ -155,11 +155,11 @@
           <canvas id="map-canvas"></canvas>
         </div>
 
-        <div class="modal-eyebrow" id="modal-eyebrow">AEGIS v0.5</div>
+        <div class="modal-eyebrow" id="modal-eyebrow">AEGIS v0.7</div>
         <h1 class="modal-title" id="modal-title">ЩИТ ПРОРЫВА</h1>
         <p class="modal-desc" id="modal-desc"></p>
 
-        <!-- Parchment card (ALWAYS unlocks on lore/note floors — never gated behind choices!) -->
+        <!-- Rice-Paper Scroll Insert (ALWAYS unlocks on lore/note floors — never gated!) -->
         <div class="parchment-card hidden" id="found-page-card">
           <div class="parchment-head">
             <span class="parchment-tag" id="found-page-num">СТР. 07</span>
@@ -168,13 +168,13 @@
           <p class="parchment-text" id="found-page-text"></p>
         </div>
 
-        <!-- Branching Fork Choices OR Campfire Passive Skill Choices -->
+        <!-- Branching Fork Choices / Campfire Passives / Recruit Skill Card -->
         <div class="fork-choices hidden" id="fork-choices"></div>
 
         <ul class="legend-list" id="modal-legend">
-          <li><span class="px-dot amber"></span><span><b>Янтарный</b> — парируй ромб (×2/×3 сбрасывает КД Блока).</span></li>
-          <li><span class="px-dot crimson"></span><span><b>Красный</b> — пробивает щит! Сбивай <b>Шагом</b> или <b>Импульсом</b>.</span></li>
-          <li><span class="px-dot purple"></span><span><b>Фиолетовый</b> — бьёт в напарника. Идеальный блок <b>отражает луч</b>!</span></li>
+          <li><span class="px-dot amber"></span><span><b>Золотое кольцо</b> — парируй вспышку (×2/×3 сбрасывает КД Блока).</span></li>
+          <li><span class="px-dot crimson"></span><span><b>Красный росчерк</b> — пробивает щит! Сбивай <b>Шагом</b> или <b>Импульсом</b>.</span></li>
+          <li><span class="px-dot purple"></span><span><b>Фиолетовая печать</b> — бьёт в напарника. Идеальный блок <b>отражает луч</b>!</span></li>
         </ul>
 
         <label class="tutorial-toggle" id="tutorial-toggle-wrap">
@@ -185,7 +185,7 @@
         <div class="stats-grid hidden" id="modal-stats"></div>
 
         <div class="modal-actions" id="modal-actions">
-          <button id="btn-primary" class="px-btn primary-btn" type="button">НАЧАТЬ ПРОРЫВ</button>
+          <button id="btn-primary" class="px-btn primary-btn" type="button">ВОЙТИ В БАШНЮ</button>
           <button id="btn-secondary" class="px-btn secondary-btn hidden" type="button">ПРОЛОГ</button>
         </div>
       </div>

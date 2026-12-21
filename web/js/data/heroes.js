@@ -6,10 +6,10 @@
  */
 
 export const HERO_FORMATION = Object.freeze({
-  shieldbearer: { gx: 1.5, gy: 2.35 },
-  lira: { gx: 0.55, gy: 1.5 },
-  elias: { gx: 0.45, gy: 2.55 },
-  ren: { gx: 0.95, gy: 3.45 },
+  shieldbearer: { gx: 1.72, gy: 2.35 },
+  lira: { gx: 0.92, gy: 1.45 },
+  elias: { gx: 0.34, gy: 1.75 },
+  ren: { gx: 1.2, gy: 3.35 },
 });
 
 /** @type {any[]} */
