@@ -21,8 +21,10 @@ import { BALANCE, CombatEngine } from './engine/combat-engine.js';
 import { getDailySeed } from './engine/rng.js';
 import { telegram } from './platform/telegram.js';
 import { ArenaRenderer } from './render/arena-renderer.js';
+import { getThemeIconUrl } from './render/jrpg-icons.js';
+import { preloadJrpgSprites } from './render/jrpg-sprites.js';
 import { EffectsManager } from './render/particles.js';
-import { getSumiIconUrl } from './render/sumi-icons.js';
+import { themeManager, VISUAL_THEMES } from './render/theme-manager.js';
 import { CodexStore } from './storage/codex-store.js';
 import { CampfireSceneRenderer } from './ui/campfire-scene.js';
 import { TowerMapRenderer } from './ui/tower-map.js';
@@ -37,6 +39,8 @@ function el(id) {
 const dom = {
   biomeLabel: el('biome-label'),
   floorLabel: el('floor-label'),
+  btnTheme: el('btn-theme'),
+  themeBadge: el('theme-badge'),
   btnCodex: el('btn-codex'),
   imgCodex: /** @type {HTMLImageElement} */ (el('img-codex')),
   codexCount: el('codex-count'),
@@ -106,6 +110,7 @@ const dom = {
   modalActions: el('modal-actions'),
   btnPrimary: /** @type {HTMLButtonElement} */ (el('btn-primary')),
   btnSecondary: /** @type {HTMLButtonElement} */ (el('btn-secondary')),
+  btnModalTheme: /** @type {HTMLButtonElement} */ (el('btn-modal-theme')),
   btnResetAll: /** @type {HTMLButtonElement} */ (el('btn-reset-all')),
 };
 
@@ -133,18 +138,42 @@ let riddleAdvanceTimer = null;
 /** @type {Record<string, any>} */
 const partyDom = {};
 
-function initStaticSumiIcons() {
-  dom.imgCodex.src = getSumiIconUrl('icon_book');
-  dom.imgPause.src = getSumiIconUrl('icon_pause');
-  dom.imgImpulse.src = getSumiIconUrl('icon_impulse');
-  dom.imgOverdrive.src = getSumiIconUrl('icon_overdrive');
-  dom.imgShield.src = getSumiIconUrl('icon_shield');
+function iconUrl(key) {
+  return getThemeIconUrl(key, themeManager.getTheme());
+}
+
+function initStaticIcons() {
+  dom.imgCodex.src = iconUrl('icon_book');
+  dom.imgPause.src = iconUrl('icon_pause');
+  dom.imgImpulse.src = iconUrl('icon_impulse');
+  dom.imgOverdrive.src = iconUrl('icon_overdrive');
+  dom.imgShield.src = iconUrl('icon_shield');
   updateSoundIcon();
   updateCodexBadge();
+  updateThemeUi();
+}
+
+function updateThemeUi() {
+  const info = VISUAL_THEMES[themeManager.getTheme()];
+  dom.themeBadge.textContent = info.shortLabel;
+  dom.btnModalTheme.textContent = info.nextLabel.toUpperCase();
+}
+
+function refreshThemeVisuals() {
+  initStaticIcons();
+  for (const def of COMPANIONS) {
+    const ref = partyDom[def.id];
+    if (ref) {
+      ref.lastIconKey = null; // force icon reload in syncHud
+    }
+  }
+  if (modalMode) {
+    showModal(modalMode, modalOpts);
+  }
 }
 
 function updateSoundIcon() {
-  dom.imgSound.src = getSumiIconUrl(sfx.muted ? 'icon_sound_off' : 'icon_sound_on');
+  dom.imgSound.src = iconUrl(sfx.muted ? 'icon_sound_off' : 'icon_sound_on');
 }
 
 function updateCodexBadge() {
@@ -280,7 +309,7 @@ function buildPartyDock() {
     const iconImg = document.createElement('img');
     iconImg.className = 'px-img comp-slot-icon';
     iconImg.alt = '';
-    iconImg.src = getSumiIconUrl(def.basicSkill.iconKey);
+    iconImg.src = iconUrl(def.basicSkill.iconKey);
 
     const cdCurtain = document.createElement('span');
     cdCurtain.className = 'comp-cd-curtain';
@@ -373,7 +402,7 @@ function showFoundPageInModal(pageId) {
 
 function renderPrologueSlide() {
   const slide = PROLOGUE_SLIDES[prologueSlideIdx];
-  dom.imgPrologue.src = getSumiIconUrl(slide.iconKey);
+  dom.imgPrologue.src = iconUrl(slide.iconKey);
   dom.prologueDots.innerHTML = PROLOGUE_SLIDES.map(
     (_, idx) => `<span class="prologue-dot${idx === prologueSlideIdx ? ' active' : ''}"></span>`,
   ).join('');
@@ -477,7 +506,7 @@ function renderCampfireChoices(floor, nextTransition) {
     card.type = 'button';
     card.className = `fork-card tone-${p.tone}`;
     card.innerHTML = `
-      <span class="fork-icon-box"><img class="px-img" src="${getSumiIconUrl(p.iconKey)}" width="30" height="30" alt="" /></span>
+      <span class="fork-icon-box"><img class="px-img" src="${iconUrl(p.iconKey)}" width="30" height="30" alt="" /></span>
       <span class="fork-copy">
         <span class="fork-tag">[ПАССИВКА · ${p.heroName.toUpperCase()}]</span>
         <span class="fork-title">${p.title}</span>
@@ -532,7 +561,7 @@ function renderForkChoicesOnMap(fork, transition) {
     card.type = 'button';
     card.className = `fork-card tone-${choice.tagTone}`;
     card.innerHTML = `
-      <span class="fork-icon-box"><img class="px-img" src="${getSumiIconUrl(choice.iconKey)}" width="30" height="30" alt="" /></span>
+      <span class="fork-icon-box"><img class="px-img" src="${iconUrl(choice.iconKey)}" width="30" height="30" alt="" /></span>
       <span class="fork-copy">
         <span class="fork-tag">[${choice.tag}]</span>
         <span class="fork-title">${choice.title}</span>
@@ -595,7 +624,9 @@ function showModal(mode, opts = {}) {
   dom.modalStats.classList.toggle('hidden', !['pause', 'victory', 'defeat'].includes(mode));
   dom.modalActions.classList.toggle('hidden', mode === 'map' && Boolean(opts.forkId));
   dom.btnSecondary.classList.toggle('hidden', ['victory', 'map', 'recruit'].includes(mode));
+  dom.btnModalTheme.classList.toggle('hidden', !['start', 'pause'].includes(mode));
   dom.btnResetAll.classList.add('hidden');
+  updateThemeUi();
 
   if (mode === 'prologue') {
     prologueSlideIdx = 0;
@@ -604,15 +635,15 @@ function showModal(mode, opts = {}) {
     telegram.setBackButton(null);
   } else if (mode === 'recruit') {
     const def = COMPANION_BY_ID[opts.heroId];
-    dom.imgPrologue.src = getSumiIconUrl(def.spriteIdle);
+    dom.imgPrologue.src = iconUrl(def.spriteIdle);
     dom.prologueDots.classList.add('hidden');
     dom.modalEyebrow.textContent = `НОВЫЙ ГЕРОЙ В ОТРЯДЕ · КЛАВИША ${def.keyHint}`;
     dom.modalTitle.textContent = `${def.name.toUpperCase()} — ${def.role.toUpperCase()}`;
     dom.modalDesc.innerHTML =
       'Накопи <b>100% заряда</b> (Идеальными блоками и базовым навыком), чтобы печать сменилась на <b>Навык II</b>!';
 
-    const ico1 = getSumiIconUrl(def.basicSkill.iconKey);
-    const ico2 = getSumiIconUrl(def.evolvedSkill.iconKey);
+    const ico1 = iconUrl(def.basicSkill.iconKey);
+    const ico2 = iconUrl(def.evolvedSkill.iconKey);
     dom.forkChoices.innerHTML = `
       <div class="recruit-skill-row">
         <span class="recruit-ico-box"><img class="px-img" src="${ico1}" width="26" height="26" alt="" /></span>
@@ -1225,7 +1256,7 @@ function syncHud() {
     const isUrgentInterrupt = def.id === 'ren' && isEvolved && ready && redIncoming;
 
     if (ref.lastIconKey !== skill.iconKey) {
-      ref.iconImg.src = getSumiIconUrl(skill.iconKey);
+      ref.iconImg.src = iconUrl(skill.iconKey);
       ref.lastIconKey = skill.iconKey;
     }
 
@@ -1349,6 +1380,20 @@ function bindEvents() {
     const rect = dom.arenaCanvas.getBoundingClientRect();
     const enemyId = renderer.pickEnemyAt(e.clientX - rect.left, e.clientY - rect.top);
     if (enemyId) engine.setTarget(enemyId);
+  });
+
+  dom.btnTheme.addEventListener('click', () => {
+    sfx.unlock();
+    sfx.playUiClick();
+    themeManager.toggle();
+    telegram.haptic('selection');
+  });
+
+  dom.btnModalTheme.addEventListener('click', () => {
+    sfx.unlock();
+    sfx.playUiClick();
+    themeManager.toggle();
+    telegram.haptic('selection');
   });
 
   dom.btnCodex.addEventListener('click', () => {
@@ -1611,7 +1656,10 @@ function registerServiceWorker() {
 
 async function bootstrap() {
   await telegram.init();
-  initStaticSumiIcons();
+  themeManager.applyToDom();
+  preloadJrpgSprites();
+  themeManager.onChange(() => refreshThemeVisuals());
+  initStaticIcons();
   buildPartyDock();
   renderer.resize();
   bindEvents();
