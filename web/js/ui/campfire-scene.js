@@ -1,11 +1,8 @@
 /**
- * Animated Campfire Scene Renderer (supports both HD-2D Fantasy JRPG sprites and preserved Sumi-e Ink).
+ * Animated Sumi-e Ink, Firelight & Gold Leaf Campfire Scene Renderer.
  * Renders the Shieldbearer — plus every recruited companion (Lira, Ren, Elias) —
- * gathered around a crackling campfire in front of an ancient sealed stone stele.
+ * sitting around a flickering campfire in front of an ancient sealed stone stele.
  */
-
-import { getJrpgSprite, preloadJrpgSprites } from '../render/jrpg-sprites.js';
-import { themeManager } from '../render/theme-manager.js';
 
 const EMBERS = Array.from({ length: 16 }, (_, i) => ({
   seed: i * 1.37 + 0.4,
@@ -24,7 +21,6 @@ export class CampfireSceneRenderer {
     this.ctx = canvas.getContext('2d');
     this.rafId = null;
     this.state = null;
-    preloadJrpgSprites();
   }
 
   /**
@@ -140,27 +136,23 @@ export class CampfireSceneRenderer {
     const hasElias = recruitedIds.has('elias');
     const partyCount = 1 + (hasLira ? 1 : 0) + (hasRen ? 1 : 0) + (hasElias ? 1 : 0);
 
-    if (themeManager.isJrpg()) {
-      this._drawJrpgCampParty(ctx, cx, groundY, tMs, flicker, { hasLira, hasRen, hasElias, partyCount });
-    } else {
-      // Back-left: Ren (if recruited)
-      if (hasRen) {
-        this._drawSeatedRen(ctx, cx - 96, groundY + 2, tMs, flicker);
-      }
+    // Back-left: Ren (if recruited)
+    if (hasRen) {
+      this._drawSeatedRen(ctx, cx - 96, groundY + 2, tMs, flicker);
+    }
 
-      // Back-right: Elias (if recruited)
-      if (hasElias) {
-        this._drawSeatedElias(ctx, cx + 96, groundY + 2, tMs, flicker);
-      }
+    // Back-right: Elias (if recruited)
+    if (hasElias) {
+      this._drawSeatedElias(ctx, cx + 96, groundY + 2, tMs, flicker);
+    }
 
-      // Front-left: Shieldbearer (always seated by the fire; slightly closer when solo)
-      const heroX = partyCount === 1 ? cx - 64 : cx - 62;
-      this._drawSeatedShieldbearer(ctx, heroX, groundY + 12, tMs, flicker);
+    // Front-left: Shieldbearer (always seated by the fire; slightly closer when solo)
+    const heroX = partyCount === 1 ? cx - 64 : cx - 62;
+    this._drawSeatedShieldbearer(ctx, heroX, groundY + 12, tMs, flicker);
 
-      // Front-right: Lira (if recruited)
-      if (hasLira) {
-        this._drawSeatedLira(ctx, cx + 62, groundY + 12, tMs, flicker);
-      }
+    // Front-right: Lira (if recruited)
+    if (hasLira) {
+      this._drawSeatedLira(ctx, cx + 62, groundY + 12, tMs, flicker);
     }
 
     // 6. Flickering Campfire Stones, Crossed Logs, Layered Flames & Rising Embers
@@ -290,63 +282,6 @@ export class CampfireSceneRenderer {
     ctx.stroke();
 
     ctx.restore();
-  }
-
-  _drawJrpgCampParty(ctx, cx, groundY, tMs, flicker, { hasLira, hasRen, hasElias, partyCount }) {
-    const drawCamper = (key, x, y, size, flipX, seatCol, phase) => {
-      const breath = Math.sin(tMs * 0.0035 + phase);
-      ctx.save();
-      ctx.translate(x, y);
-
-      // Camp log / stone seat under hero
-      ctx.fillStyle = seatCol;
-      ctx.strokeStyle = '#120f0c';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.ellipse(0, 3, 24, 7.5, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      // Warm firelight reflection glow around seated hero
-      const rim = ctx.createRadialGradient(flipX ? -12 : 12, -26, 4, 0, -28, 36);
-      rim.addColorStop(0, `rgba(251, 146, 60, ${(0.28 * flicker).toFixed(2)})`);
-      rim.addColorStop(1, 'rgba(251, 146, 60, 0)');
-      ctx.fillStyle = rim;
-      ctx.beginPath();
-      ctx.arc(0, -28, 36, 0, Math.PI * 2);
-      ctx.fill();
-
-      const img = getJrpgSprite(key);
-      if (img) {
-        ctx.save();
-        // Slight seated squat compression + gentle breathing
-        const sx = (flipX ? -1 : 1) * (1 + breath * 0.012);
-        const sy = 0.92 - breath * 0.016;
-        ctx.scale(sx, sy);
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(img, -size * 0.5, -size + 6, size, size);
-        ctx.restore();
-      }
-      ctx.restore();
-    };
-
-    // Back row first for proper depth
-    if (hasRen) {
-      drawCamper('ren_idle', cx - 104, groundY + 2, 74, false, '#3b2d22', 1.6);
-    }
-    if (hasElias) {
-      drawCamper('elias_idle', cx + 104, groundY + 2, 74, true, '#333b52', 2.4);
-    }
-
-    // Foreground left: Shieldbearer (always present!)
-    const heroX = partyCount === 1 ? cx - 64 : cx - 60;
-    drawCamper('hero_idle', heroX, groundY + 13, 84, false, '#4a3525', 0);
-
-    // Foreground right: Lira
-    if (hasLira) {
-      drawCamper('lira_idle', cx + 60, groundY + 13, 82, true, '#3b362b', 0.9);
-    }
   }
 
   _drawSeatedShieldbearer(ctx, x, y, tMs, flicker) {

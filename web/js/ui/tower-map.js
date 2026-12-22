@@ -6,8 +6,6 @@
  */
 
 import { FLOOR_ENCOUNTERS } from '../data/encounters.js';
-import { getJrpgSprite, preloadJrpgSprites } from '../render/jrpg-sprites.js';
-import { themeManager } from '../render/theme-manager.js';
 
 const FORK_FLOORS = new Set([12, 17, 23]);
 
@@ -20,7 +18,6 @@ export class TowerMapRenderer {
     this.ctx = canvas.getContext('2d');
     this.rafId = null;
     this.state = null;
-    preloadJrpgSprites();
   }
 
   /**
@@ -110,62 +107,37 @@ export class TowerMapRenderer {
     const floorToY = (f) => Math.round(h * 0.73 - (f - cameraFloor) * rowSpacing);
 
     const curBiome = FLOOR_ENCOUNTERS[Math.max(0, Math.min(29, toFloor - 1))]?.biomeId || 'forest';
-    const isJrpg = themeManager.isJrpg();
-    const isDarkSilk = curBiome === 'gardens' || (isJrpg && curBiome === 'foundry');
+    const isDarkSilk = curBiome === 'gardens';
 
-    // 1. Scroll / Fantasy Parchment Map Backdrop
-    if (isJrpg) {
-      const grad = ctx.createLinearGradient(0, 0, 0, h);
-      if (curBiome === 'foundry') {
-        grad.addColorStop(0, '#2a1f1c');
-        grad.addColorStop(1, '#1a1412');
-      } else if (curBiome === 'gardens') {
-        grad.addColorStop(0, '#162044');
-        grad.addColorStop(1, '#0f162e');
-      } else {
-        grad.addColorStop(0, '#efe1be');
-        grad.addColorStop(1, '#d8c395');
-      }
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, w, h);
+    // 1. Rice-Paper / Ochre / Indigo Silk Scroll Backdrop
+    ctx.fillStyle =
+      curBiome === 'foundry' ? '#e7d6ba' : isDarkSilk ? '#1d2236' : '#efe6d2';
+    ctx.fillRect(0, 0, w, h);
 
-      // Ornate cobalt & gold RPG map border
-      ctx.fillStyle = '#15203d';
-      ctx.fillRect(0, 0, 10, h);
-      ctx.fillRect(w - 10, 0, 10, h);
-      ctx.fillStyle = '#facc15';
-      ctx.fillRect(10, 0, 2, h);
-      ctx.fillRect(w - 12, 0, 2, h);
-    } else {
-      ctx.fillStyle =
-        curBiome === 'foundry' ? '#e7d6ba' : isDarkSilk ? '#1d2236' : '#efe6d2';
-      ctx.fillRect(0, 0, w, h);
-
-      // Subtle paper fiber lines
-      ctx.fillStyle = isDarkSilk ? 'rgba(250, 204, 21, 0.04)' : 'rgba(68, 52, 34, 0.05)';
-      for (let y = 10; y < h; y += 16) {
-        ctx.fillRect(((y * 23) % Math.max(1, w - 50)) + 16, y, 28 + (y % 20), 1);
-      }
-
-      // Faint misty ink mountain wash behind scroll
-      ctx.fillStyle = isDarkSilk ? 'rgba(12, 16, 28, 0.35)' : 'rgba(40, 35, 28, 0.07)';
-      ctx.beginPath();
-      ctx.moveTo(14, h);
-      ctx.lineTo(w * 0.32, h * 0.38);
-      ctx.lineTo(w * 0.62, h * 0.68);
-      ctx.lineTo(w * 0.85, h * 0.28);
-      ctx.lineTo(w - 14, h);
-      ctx.closePath();
-      ctx.fill();
-
-      // Lacquer scroll side trim & fine gold-leaf inner rules
-      ctx.fillStyle = '#181512';
-      ctx.fillRect(0, 0, 10, h);
-      ctx.fillRect(w - 10, 0, 10, h);
-      ctx.fillStyle = '#d4af37';
-      ctx.fillRect(10, 0, 2, h);
-      ctx.fillRect(w - 12, 0, 2, h);
+    // Subtle paper fiber lines
+    ctx.fillStyle = isDarkSilk ? 'rgba(250, 204, 21, 0.04)' : 'rgba(68, 52, 34, 0.05)';
+    for (let y = 10; y < h; y += 16) {
+      ctx.fillRect(((y * 23) % Math.max(1, w - 50)) + 16, y, 28 + (y % 20), 1);
     }
+
+    // Faint misty ink mountain wash behind scroll
+    ctx.fillStyle = isDarkSilk ? 'rgba(12, 16, 28, 0.35)' : 'rgba(40, 35, 28, 0.07)';
+    ctx.beginPath();
+    ctx.moveTo(14, h);
+    ctx.lineTo(w * 0.32, h * 0.38);
+    ctx.lineTo(w * 0.62, h * 0.68);
+    ctx.lineTo(w * 0.85, h * 0.28);
+    ctx.lineTo(w - 14, h);
+    ctx.closePath();
+    ctx.fill();
+
+    // Lacquer scroll side trim & fine gold-leaf inner rules
+    ctx.fillStyle = '#181512';
+    ctx.fillRect(0, 0, 10, h);
+    ctx.fillRect(w - 10, 0, 10, h);
+    ctx.fillStyle = '#d4af37';
+    ctx.fillRect(10, 0, 2, h);
+    ctx.fillRect(w - 12, 0, 2, h);
 
     const minF = Math.max(1, fromFloor - 1);
     const maxF = Math.min(FLOOR_ENCOUNTERS.length, fromFloor + 4);
@@ -283,11 +255,7 @@ export class TowerMapRenderer {
     const hop = animateBranch ? Math.abs(Math.sin(eased * Math.PI * 3)) * 8 : Math.sin(elapsedMs * 0.005) * 1.8;
     const heroY = (animateBranch ? startY + (endY - startY) * eased : startY) - hop;
 
-    if (isJrpg) {
-      this._drawMiniJrpgHero(ctx, heroX, heroY + 4);
-    } else {
-      this._drawMiniSumiHero(ctx, heroX, heroY + 2, elapsedMs, isDarkSilk);
-    }
+    this._drawMiniSumiHero(ctx, heroX, heroY + 2, elapsedMs, isDarkSilk);
 
     ctx.restore();
   }
@@ -332,24 +300,6 @@ export class TowerMapRenderer {
       ctx.fillStyle = isDarkSilk && stampCol === '#a16207' ? '#facc15' : stampCol;
       ctx.font = 'bold 8.5px Georgia, "Times New Roman", serif';
       ctx.fillText(tag, x, y - half - 5);
-    }
-    ctx.restore();
-  }
-
-  _drawMiniJrpgHero(ctx, x, y) {
-    const img = getJrpgSprite('hero_idle');
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
-    ctx.beginPath();
-    ctx.ellipse(0, 1, 13, 4.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-    if (img) {
-      ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(img, -19, -36, 38, 38);
-    } else {
-      ctx.fillStyle = '#1d4ed8';
-      ctx.fillRect(-6, -20, 12, 18);
     }
     ctx.restore();
   }

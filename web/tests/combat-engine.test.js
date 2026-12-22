@@ -16,7 +16,6 @@ import {
 } from '../js/data/story.js';
 import { BALANCE, CombatEngine } from '../js/engine/combat-engine.js';
 import { createRng, getDailySeed } from '../js/engine/rng.js';
-import { themeManager } from '../js/render/theme-manager.js';
 import { CodexStore } from '../js/storage/codex-store.js';
 import { TutorialManager } from '../js/ui/tutorial.js';
 
@@ -297,17 +296,6 @@ export function runAllTests() {
     assert(tm.enabled === false, 'Tutorial skipped');
     tm.resetAll();
     assert(tm.enabled === true && tm.completedSteps.size === 0, 'Tutorial restored to first-launch state');
-  });
-
-  test('Visual ThemeManager switches cleanly between jrpg (default) and preserved sumi style', () => {
-    const prev = themeManager.getTheme();
-    themeManager.setTheme('jrpg');
-    assert(themeManager.isJrpg() && !themeManager.isSumi(), 'JRPG theme active');
-    themeManager.toggle();
-    assert(themeManager.isSumi() && !themeManager.isJrpg(), 'Sumi-e theme preserved and switchable');
-    themeManager.toggle();
-    assert(themeManager.isJrpg(), 'Toggles back to JRPG cleanly');
-    themeManager.setTheme(prev);
   });
 
   return results;

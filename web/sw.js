@@ -6,7 +6,7 @@
  * - Strict bypass for non-GET and cross-origin requests (GAS / telegram.org).
  */
 
-const CACHE_NAME = 'aegis-spiral-v10';
+const CACHE_NAME = 'aegis-spiral-v9';
 const NETWORK_TIMEOUT_MS = 4500;
 
 const PRECACHE_ASSETS = [
@@ -18,25 +18,6 @@ const PRECACHE_ASSETS = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
-  './assets/jrpg/automaton_idle.png',
-  './assets/jrpg/boss_archon_druaga.png',
-  './assets/jrpg/boss_drill_warden.png',
-  './assets/jrpg/boss_synchro_golem.png',
-  './assets/jrpg/elias_cast.png',
-  './assets/jrpg/elias_idle.png',
-  './assets/jrpg/hero_attack.png',
-  './assets/jrpg/hero_block.png',
-  './assets/jrpg/hero_idle.png',
-  './assets/jrpg/lira_cast.png',
-  './assets/jrpg/lira_idle.png',
-  './assets/jrpg/mole_idle.png',
-  './assets/jrpg/ren_cast.png',
-  './assets/jrpg/ren_idle.png',
-  './assets/jrpg/rune_mage_cast.png',
-  './assets/jrpg/rune_mage_idle.png',
-  './assets/jrpg/sky_knight_attack.png',
-  './assets/jrpg/sky_knight_idle.png',
-  './assets/jrpg/slime_idle.png',
   './js/app.js',
   './js/audio/sfx.js',
   './js/data/encounters.js',
@@ -48,12 +29,9 @@ const PRECACHE_ASSETS = [
   './js/platform/telegram.js',
   './js/render/arena-renderer.js',
   './js/render/iso.js',
-  './js/render/jrpg-icons.js',
-  './js/render/jrpg-sprites.js',
   './js/render/particles.js',
   './js/render/sumi-characters.js',
   './js/render/sumi-icons.js',
-  './js/render/theme-manager.js',
   './js/storage/codex-store.js',
   './js/ui/campfire-scene.js',
   './js/ui/tower-map.js',

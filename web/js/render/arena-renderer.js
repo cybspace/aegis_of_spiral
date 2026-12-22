@@ -7,14 +7,7 @@
  */
 
 import { computeIsoLayout, gridToScreen } from './iso.js';
-import {
-  drawJrpgCompanion,
-  drawJrpgEnemy,
-  drawJrpgShieldbearer,
-  preloadJrpgSprites,
-} from './jrpg-sprites.js';
 import { drawSumiCompanion, drawSumiEnemy, drawSumiShieldbearer } from './sumi-characters.js';
-import { themeManager } from './theme-manager.js';
 
 export class ArenaRenderer {
   /**
@@ -34,7 +27,6 @@ export class ArenaRenderer {
     this.enemyHitboxes = [];
     /** @type {Map<string, HTMLCanvasElement>} */
     this.scrollCache = new Map();
-    preloadJrpgSprites();
   }
 
   resize() {
@@ -62,16 +54,9 @@ export class ArenaRenderer {
     return bestId;
   }
 
-  _getScrollBackdrop(biomeId, theme = 'jrpg') {
-    const cacheKey = `${theme}:${biomeId}`;
-    const existing = this.scrollCache.get(cacheKey);
+  _getScrollBackdrop(biomeId) {
+    const existing = this.scrollCache.get(biomeId);
     if (existing) return existing;
-
-    if (theme === 'jrpg') {
-      const jrpgCanvas = this._buildJrpgBackdrop(biomeId);
-      this.scrollCache.set(cacheKey, jrpgCanvas);
-      return jrpgCanvas;
-    }
 
     const c = document.createElement('canvas');
     c.width = Math.round(this.width);
@@ -176,233 +161,7 @@ export class ArenaRenderer {
     g.quadraticCurveTo(W * 0.5, gY - 34, W, gY - 20);
     g.stroke();
 
-    this.scrollCache.set(cacheKey, c);
-    return c;
-  }
-
-  _buildJrpgBackdrop(biomeId) {
-    const c = document.createElement('canvas');
-    c.width = Math.round(this.width);
-    c.height = Math.round(this.height);
-    const g = c.getContext('2d');
-    if (!g) return c;
-
-    const W = c.width;
-    const H = c.height;
-    const gY = this.layout.groundY;
-
-    if (biomeId === 'foundry') {
-      // Biome 2: Steampunk Stone & Brass Forge Cavern
-      const sky = g.createLinearGradient(0, 0, 0, H);
-      sky.addColorStop(0, '#181317');
-      sky.addColorStop(0.55, '#2b1e1c');
-      sky.addColorStop(1, '#1a1412');
-      g.fillStyle = sky;
-      g.fillRect(0, 0, W, H);
-
-      // Stone brick wall arches & furnace glow
-      for (let i = 0; i < 4; i++) {
-        const ax = (W / 4) * i + W * 0.125;
-        const glow = g.createRadialGradient(ax, gY - 56, 6, ax, gY - 56, 56);
-        glow.addColorStop(0, 'rgba(251, 146, 60, 0.45)');
-        glow.addColorStop(1, 'rgba(251, 146, 60, 0)');
-        g.fillStyle = glow;
-        g.fillRect(ax - 60, gY - 120, 120, 110);
-
-        // Arch opening
-        g.fillStyle = '#120d0e';
-        g.beginPath();
-        g.arc(ax, gY - 58, 22, Math.PI, 0);
-        g.lineTo(ax + 22, gY - 16);
-        g.lineTo(ax - 22, gY - 16);
-        g.closePath();
-        g.fill();
-
-        // Glowing furnace bars inside arch
-        g.fillStyle = 'rgba(249, 115, 22, 0.72)';
-        g.fillRect(ax - 12, gY - 46, 24, 24);
-        g.fillStyle = '#1c1917';
-        for (let b = -8; b <= 8; b += 6) {
-          g.fillRect(ax + b, gY - 46, 2, 24);
-        }
-      }
-
-      // Giant background brass gears
-      g.strokeStyle = 'rgba(180, 130, 62, 0.25)';
-      g.lineWidth = 6;
-      g.beginPath();
-      g.arc(W * 0.84, H * 0.26, 42, 0, Math.PI * 2);
-      g.stroke();
-      g.beginPath();
-      g.arc(W * 0.16, H * 0.22, 30, 0, Math.PI * 2);
-      g.stroke();
-
-      // Stone flagstone forge stage
-      const floor = g.createLinearGradient(0, gY - 26, 0, H);
-      floor.addColorStop(0, '#44362f');
-      floor.addColorStop(0.25, '#332823');
-      floor.addColorStop(1, '#1e1715');
-      g.fillStyle = floor;
-      g.fillRect(0, gY - 24, W, H - (gY - 24));
-
-      // Flagstone perspective grid lines & brass edge trim
-      g.strokeStyle = 'rgba(15, 11, 10, 0.55)';
-      g.lineWidth = 1.5;
-      for (let row = 0; row < 5; row++) {
-        const ry = gY - 14 + row * 22;
-        g.beginPath(); g.moveTo(0, ry); g.lineTo(W, ry); g.stroke();
-      }
-      for (let col = 0; col <= 8; col++) {
-        const cx = (col / 8) * W;
-        g.beginPath(); g.moveTo(cx, gY - 24); g.lineTo(cx + (cx - W * 0.5) * 0.35, H); g.stroke();
-      }
-      g.fillStyle = '#b45309';
-      g.fillRect(0, gY - 26, W, 3);
-    } else if (biomeId === 'gardens') {
-      // Biome 3: Starlit Crystal Sky Sanctuary
-      const sky = g.createLinearGradient(0, 0, 0, H);
-      sky.addColorStop(0, '#0f1734');
-      sky.addColorStop(0.52, '#1d2d5c');
-      sky.addColorStop(1, '#141b33');
-      g.fillStyle = sky;
-      g.fillRect(0, 0, W, H);
-
-      // Starfield & Crystal Dome Rib Arches
-      for (let i = 0; i < 36; i++) {
-        const sx = (i * 59 + 17) % W;
-        const sy = (i * 37 + 11) % Math.max(40, Math.round(gY - 35));
-        g.fillStyle = i % 3 === 0 ? 'rgba(254, 240, 138, 0.75)' : 'rgba(224, 242, 254, 0.55)';
-        g.fillRect(sx, sy, i % 4 === 0 ? 2.5 : 1.5, i % 4 === 0 ? 2.5 : 1.5);
-      }
-
-      // Luminous False Sun Crystal floating under dome
-      const sunGlow = g.createRadialGradient(W * 0.74, H * 0.24, 6, W * 0.74, H * 0.24, 72);
-      sunGlow.addColorStop(0, 'rgba(254, 249, 195, 0.92)');
-      sunGlow.addColorStop(0.35, 'rgba(250, 204, 21, 0.35)');
-      sunGlow.addColorStop(1, 'rgba(250, 204, 21, 0)');
-      g.fillStyle = sunGlow;
-      g.beginPath(); g.arc(W * 0.74, H * 0.24, 72, 0, Math.PI * 2); g.fill();
-
-      g.fillStyle = '#fef08a';
-      g.beginPath();
-      g.moveTo(W * 0.74, H * 0.24 - 16);
-      g.lineTo(W * 0.74 + 10, H * 0.24);
-      g.lineTo(W * 0.74, H * 0.24 + 16);
-      g.lineTo(W * 0.74 - 10, H * 0.24);
-      g.closePath();
-      g.fill();
-
-      // Ivory Temple Columns in background
-      for (const px of [W * 0.1, W * 0.35, W * 0.65, W * 0.9]) {
-        g.fillStyle = 'rgba(203, 213, 225, 0.16)';
-        g.fillRect(px - 10, H * 0.14, 20, gY - H * 0.14 - 18);
-        g.fillStyle = 'rgba(250, 204, 21, 0.32)';
-        g.fillRect(px - 14, H * 0.14, 28, 5);
-      }
-
-      // Marble Sanctuary Floor with gold inlay
-      const floor = g.createLinearGradient(0, gY - 24, 0, H);
-      floor.addColorStop(0, '#334166');
-      floor.addColorStop(0.35, '#222c4a');
-      floor.addColorStop(1, '#141a30');
-      g.fillStyle = floor;
-      g.fillRect(0, gY - 24, W, H - (gY - 24));
-
-      g.strokeStyle = 'rgba(250, 204, 21, 0.25)';
-      g.lineWidth = 1.5;
-      for (let col = 0; col <= 8; col++) {
-        const cx = (col / 8) * W;
-        g.beginPath(); g.moveTo(cx, gY - 24); g.lineTo(cx + (cx - W * 0.5) * 0.4, H); g.stroke();
-      }
-      g.fillStyle = '#eab308';
-      g.fillRect(0, gY - 26, W, 3);
-    } else {
-      // Biome 1: Lush Sunlit Emerald Pass (Classic HD-2D JRPG Forest & Mountain Trail!)
-      const sky = g.createLinearGradient(0, 0, 0, gY);
-      sky.addColorStop(0, '#3b82b8');
-      sky.addColorStop(0.55, '#7cc0d8');
-      sky.addColorStop(1, '#cde8d5');
-      g.fillStyle = sky;
-      g.fillRect(0, 0, W, H);
-
-      // Soft warm fantasy sun glow & sunlit clouds
-      const sun = g.createRadialGradient(W * 0.78, H * 0.2, 6, W * 0.78, H * 0.2, 68);
-      sun.addColorStop(0, 'rgba(255, 251, 224, 0.92)');
-      sun.addColorStop(0.4, 'rgba(253, 224, 71, 0.28)');
-      sun.addColorStop(1, 'rgba(253, 224, 71, 0)');
-      g.fillStyle = sun;
-      g.beginPath(); g.arc(W * 0.78, H * 0.2, 68, 0, Math.PI * 2); g.fill();
-
-      g.fillStyle = 'rgba(255, 255, 255, 0.52)';
-      for (const [cx, cy, r] of [[0.2, 0.17, 22], [0.27, 0.16, 17], [0.58, 0.14, 19], [0.64, 0.15, 14]]) {
-        g.beginPath(); g.ellipse(W * cx, H * cy, r * 1.6, r * 0.65, 0, 0, Math.PI * 2); g.fill();
-      }
-
-      // Distant misty mountain range
-      const drawPeak = (pts, color) => {
-        g.fillStyle = color;
-        g.beginPath();
-        g.moveTo(0, gY);
-        pts.forEach(([nx, ny]) => g.lineTo(nx * W, ny * H));
-        g.lineTo(W, gY);
-        g.closePath();
-        g.fill();
-      };
-      drawPeak([[0, 0.56], [0.18, 0.3], [0.38, 0.48], [0.62, 0.24], [0.82, 0.44], [1, 0.34]], '#537e96');
-      drawPeak([[0, 0.64], [0.26, 0.42], [0.5, 0.56], [0.76, 0.36], [1, 0.52]], '#356657');
-
-      // Pine forest treeline silhouettes
-      g.fillStyle = '#1e4635';
-      for (let x = -10; x < W + 20; x += 26) {
-        const th = 42 + ((x * 13) % 28);
-        g.beginPath();
-        g.moveTo(x, gY - 22 - th);
-        g.lineTo(x - 16, gY - 18);
-        g.lineTo(x + 16, gY - 18);
-        g.closePath();
-        g.fill();
-      }
-
-      // Warm sunlit diagonal god-rays
-      g.save();
-      g.fillStyle = 'rgba(254, 249, 195, 0.11)';
-      for (const rx of [0.15, 0.45, 0.72]) {
-        g.beginPath();
-        g.moveTo(W * rx, 0);
-        g.lineTo(W * rx + 34, 0);
-        g.lineTo(W * rx - 24, gY);
-        g.lineTo(W * rx - 58, gY);
-        g.closePath();
-        g.fill();
-      }
-      g.restore();
-
-      // Mossy meadow & cobblestone RPG battle stage
-      const turf = g.createLinearGradient(0, gY - 24, 0, H);
-      turf.addColorStop(0, '#3e7b47');
-      turf.addColorStop(0.24, '#2d5c38');
-      turf.addColorStop(0.52, '#3d372e');
-      turf.addColorStop(1, '#26211c');
-      g.fillStyle = turf;
-      g.fillRect(0, gY - 24, W, H - (gY - 24));
-
-      // Worn cobblestone trail across battleground center
-      g.fillStyle = 'rgba(130, 120, 102, 0.32)';
-      g.beginPath();
-      g.ellipse(W * 0.5, gY + 32, W * 0.48, 36, 0, 0, Math.PI * 2);
-      g.fill();
-
-      // Lush grass rim & tiny wildflowers along top edge
-      g.fillStyle = '#58a355';
-      g.fillRect(0, gY - 25, W, 4);
-      for (let i = 0; i < 14; i++) {
-        const fx = (i * 43 + 18) % W;
-        const fy = gY - 14 + (i % 3) * 6;
-        g.fillStyle = i % 2 ? '#fde047' : '#fef3c7';
-        g.fillRect(fx, fy, 3, 3);
-      }
-    }
-
+    this.scrollCache.set(biomeId, c);
     return c;
   }
 
@@ -415,10 +174,8 @@ export class ArenaRenderer {
     ctx.save();
     ctx.scale(this.dpr, this.dpr);
 
-    const theme = themeManager.getTheme();
-    const isJrpg = theme === 'jrpg';
     const biomeId = engine.getEncounter()?.biomeId || 'forest';
-    const scroll = this._getScrollBackdrop(biomeId, theme);
+    const scroll = this._getScrollBackdrop(biomeId);
     ctx.drawImage(scroll, 0, 0, this.width, this.height);
 
     // Subtle atmospheric mood overlay for Overdrive / Frost Chains
@@ -458,29 +215,17 @@ export class ArenaRenderer {
     for (const ent of entities) {
       if (ent.kind === 'hero') {
         const pos = gridToScreen(ent.data.gx, ent.data.gy, 0, this.layout);
-        if (isJrpg) drawJrpgShieldbearer(ctx, pos.x, pos.y, this.visualTimeMs, ent.data);
-        else drawSumiShieldbearer(ctx, pos.x, pos.y, this.visualTimeMs, ent.data);
+        drawSumiShieldbearer(ctx, pos.x, pos.y, this.visualTimeMs, ent.data);
       } else if (ent.kind === 'companion') {
         const pos = gridToScreen(ent.data.gx, ent.data.gy, 0, this.layout);
-        if (isJrpg) {
-          drawJrpgCompanion(
-            ctx,
-            pos.x,
-            pos.y,
-            this.visualTimeMs,
-            ent.data,
-            engine.isCompanionUnisonReady(ent.data.id),
-          );
-        } else {
-          drawSumiCompanion(
-            ctx,
-            pos.x,
-            pos.y,
-            this.visualTimeMs,
-            ent.data,
-            engine.isCompanionUnisonReady(ent.data.id),
-          );
-        }
+        drawSumiCompanion(
+          ctx,
+          pos.x,
+          pos.y,
+          this.visualTimeMs,
+          ent.data,
+          engine.isCompanionUnisonReady(ent.data.id),
+        );
       } else if (ent.kind === 'prism') {
         this._drawCrystalPrism(ctx, ent.data);
       } else {
@@ -492,8 +237,7 @@ export class ArenaRenderer {
           y: pos.y - (e.isBoss ? 86 : 54),
           r: Math.max(48, e.radius + 16),
         });
-        if (isJrpg) drawJrpgEnemy(ctx, pos.x, pos.y, this.visualTimeMs, e, engine.targetId === e.id);
-        else drawSumiEnemy(ctx, pos.x, pos.y, this.visualTimeMs, e, engine.targetId === e.id);
+        drawSumiEnemy(ctx, pos.x, pos.y, this.visualTimeMs, e, engine.targetId === e.id);
       }
     }
 
